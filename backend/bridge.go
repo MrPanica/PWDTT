@@ -191,6 +191,9 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 					CustomExcludes: settings.CustomExcludes,
 					DNSServers:     settings.DNS,
 					BlockIPv6:      settings.BlockIPv6,
+					TunnelMode:     settings.TunnelMode,
+					ProxyPort:      settings.ProxyPort,
+					BypassRuSites:  settings.BypassRuSites,
 				}
 				if err := wg.Apply(ev.Data, ev.TurnIPs, opts, wgLogf); err != nil {
 					b.onEvent("error", fmt.Sprintf("[WG] Ошибка: %v", err))

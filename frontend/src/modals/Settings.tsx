@@ -15,7 +15,10 @@ import {
   SetDNS,
   SetAutoReconnect,
   SetBlockIPv6,
-  SetTurnTCP
+  SetTurnTCP,
+  SetTunnelMode,
+  SetProxyPort,
+  SetBypassRuSites
 } from '../../wailsjs/go/backend/App';
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { logStore } from '../lib/stores/logStore';
@@ -60,6 +63,9 @@ export default function Settings({ onClose }: Props) {
             dns: s.dns ?? prev.dns,
             autoReconnect: s.autoReconnect ?? prev.autoReconnect,
             blockIPv6: s.blockIPv6 ?? prev.blockIPv6,
+            tunnelMode: (s.tunnelMode as 'tun' | 'proxy') ?? prev.tunnelMode,
+            proxyPort: s.proxyPort ?? prev.proxyPort,
+            bypassRuSites: s.bypassRuSites ?? prev.bypassRuSites,
           };
           settingsStore.save(next);
           return next;
@@ -88,7 +94,9 @@ export default function Settings({ onClose }: Props) {
     const blk6 = settings.blockIPv6 ? 'да' : 'нет';
     const dnsStr = (settings.dns || []).join(', ');
     const excludesStr = (settings.customExcludes || []).join(', ');
-    const full = report + `\n## Settings\n- Obfuscation: ${mode}\n- Obfs accepted: ${accepted}\n- Transport: ${transport}\n- AutoReconnect: ${autoRec}\n- BlockIPv6: ${blk6}\n- DNS: ${dnsStr}\n- Bypass: ${excludesStr}\n`;
+    const tMode = settings.tunnelMode || 'tun';
+    const byRu = settings.bypassRuSites !== false ? 'да' : 'нет';
+    const full = report + `\n## Settings\n- Mode: ${tMode}\n- Bypass RU: ${byRu}\n- Obfuscation: ${mode}\n- Obfs accepted: ${accepted}\n- Transport: ${transport}\n- AutoReconnect: ${autoRec}\n- BlockIPv6: ${blk6}\n- DNS: ${dnsStr}\n- Bypass: ${excludesStr}\n`;
     await navigator.clipboard.writeText(full);
     setCopiedReport(true);
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
@@ -166,6 +174,48 @@ export default function Settings({ onClose }: Props) {
               const next = !settings.autoReconnect;
               update('autoReconnect', next);
               SetAutoReconnect(next);
+            }} />
+          </div>
+
+          <div className="st-row">
+            <span>Режим работы</span>
+            <div className="st-segment">
+              <button type="button" className={`st-seg-btn${settings.tunnelMode !== 'proxy' ? ' st-seg-btn--active' : ''}`} onClick={() => {
+                update('tunnelMode', 'tun');
+                SetTunnelMode('tun');
+              }}>TUN (VPN)</button>
+              <button type="button" className={`st-seg-btn${settings.tunnelMode === 'proxy' ? ' st-seg-btn--active' : ''}`} onClick={() => {
+                update('tunnelMode', 'proxy');
+                SetTunnelMode('proxy');
+              }}>SOCKS5</button>
+            </div>
+          </div>
+
+          {settings.tunnelMode === 'proxy' && (
+            <div className="st-row">
+              <span>Порт SOCKS5 / HTTP <span className="st-subtext">127.0.0.1:порт</span></span>
+              <input
+                type="number"
+                className="st-input"
+                style={{ width: '90px', textAlign: 'center', padding: '4px 8px' }}
+                value={settings.proxyPort || 10808}
+                min={1024}
+                max={65535}
+                onChange={e => {
+                  const p = parseInt(e.target.value, 10) || 10808;
+                  update('proxyPort', p);
+                  SetProxyPort(p);
+                }}
+              />
+            </div>
+          )}
+
+          <div className="st-row">
+            <span>Сайты РФ по чистому IP <span className="st-subtext">мимо VPN (БС напрямую)</span></span>
+            <button type="button" className={`st-toggle st-toggle--${settings.bypassRuSites !== false ? 'on' : 'off'}`} aria-label={settings.bypassRuSites !== false ? 'Отключить прямой доступ к РФ' : 'Включить прямой доступ к РФ'} onClick={() => {
+              const next = settings.bypassRuSites === false;
+              update('bypassRuSites', next);
+              SetBypassRuSites(next);
             }} />
           </div>
 

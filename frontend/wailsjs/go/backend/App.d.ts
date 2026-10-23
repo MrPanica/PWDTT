@@ -39,6 +39,8 @@ export function SetAutoStart(arg1:boolean):Promise<void>;
 
 export function SetBlockIPv6(arg1:boolean):Promise<void>;
 
+export function SetBypassRuSites(arg1:boolean):Promise<void>;
+
 export function SetCustomExcludes(arg1:Array<string>):Promise<void>;
 
 export function SetDNS(arg1:Array<string>):Promise<void>;
@@ -46,6 +48,10 @@ export function SetDNS(arg1:Array<string>):Promise<void>;
 export function SetObfsAccepted(arg1:boolean):Promise<void>;
 
 export function SetObfsMode(arg1:string):Promise<void>;
+
+export function SetProxyPort(arg1:number):Promise<void>;
+
+export function SetTunnelMode(arg1:string):Promise<void>;
 
 export function SetTurnTCP(arg1:boolean):Promise<void>;
 

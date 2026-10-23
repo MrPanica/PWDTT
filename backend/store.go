@@ -52,6 +52,9 @@ func (s *Store) LoadSettings() AppSettings {
 		DNS:            []string{"77.88.8.8", "1.1.1.1"},
 		AutoReconnect:  true,
 		BlockIPv6:      true,
+		TunnelMode:     "tun",
+		ProxyPort:      10808,
+		BypassRuSites:  true,
 	}
 	data, err := os.ReadFile(filepath.Join(s.baseDir, "config.json"))
 	if err != nil {
@@ -66,6 +69,12 @@ func (s *Store) LoadSettings() AppSettings {
 	}
 	if len(settings.DNS) == 0 {
 		settings.DNS = []string{"77.88.8.8", "1.1.1.1"}
+	}
+	if settings.TunnelMode == "" {
+		settings.TunnelMode = "tun"
+	}
+	if settings.ProxyPort == 0 {
+		settings.ProxyPort = 10808
 	}
 	return settings
 }

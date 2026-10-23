@@ -9,7 +9,9 @@ import (
 	"io"
 	"log"
 	"math/rand"
+	"net"
 	neturl "net/url"
+	"sort"
 	"os"
 	"strconv"
 	"strings"
@@ -355,7 +357,11 @@ func fetchVkCredsSerialized(ctx context.Context, link string, streamID int) (str
 		globalLastVkFetchTime = time.Now()
 	}()
 
-	return fetchVkCreds(ctx, link, streamID)
+	user, pass, addrs, err := fetchVkCreds(ctx, link, streamID)
+	if err == nil && len(addrs) > 1 {
+		addrs = sortTurnAddressesByLatency(ctx, addrs)
+	}
+	return user, pass, addrs, err
 }
 
 func shouldRetryVKCallsOutdatedToken(err error) bool {
@@ -781,4 +787,87 @@ func isWebViewCaptchaTimeout(err error) bool {
 
 func GetCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
 	return getVkCredsCached(ctx, link, streamID)
+
+}
+
+
+func sortTurnAddressesByLatency(ctx context.Context, addrs []string) []string {
+	if len(addrs) <= 1 {
+		return addrs
+	}
+
+	type turnProbe struct {
+		addr string
+		rtt  time.Duration
+		ok   bool
+	}
+
+	probeCh := make(chan turnProbe, len(addrs))
+	for _, a := range addrs {
+		go func(target string) {
+			rtt, ok := pingTurnAddress(ctx, target, 400*time.Millisecond)
+			probeCh <- turnProbe{addr: target, rtt: rtt, ok: ok}
+		}(a)
+	}
+
+	var results []turnProbe
+	for i := 0; i < len(addrs); i++ {
+		results = append(results, <-probeCh)
+	}
+
+	sort.SliceStable(results, func(i, j int) bool {
+		if results[i].ok != results[j].ok {
+			return results[i].ok
+		}
+		return results[i].rtt < results[j].rtt
+	})
+
+	sorted := make([]string, len(results))
+	var summary []string
+	for i, r := range results {
+		sorted[i] = r.addr
+		if r.ok {
+			summary = append(summary, fmt.Sprintf("%s (%dms)", r.addr, r.rtt.Milliseconds()))
+		} else {
+			summary = append(summary, fmt.Sprintf("%s (timeout)", r.addr))
+		}
+	}
+	log.Printf("[TURN Latency] Замер пинга серверов ретрансляции (%d шт): %s", len(sorted), strings.Join(summary, ", "))
+	return sorted
+}
+
+func pingTurnAddress(ctx context.Context, addr string, timeout time.Duration) (time.Duration, bool) {
+	d := net.Dialer{Timeout: timeout}
+	conn, err := d.DialContext(ctx, "udp", addr)
+	if err != nil {
+		return 0, false
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+
+	var req [20]byte
+	req[0] = 0x00
+	req[1] = 0x01
+	req[2] = 0x00
+	req[3] = 0x00
+	req[4] = 0x21
+	req[5] = 0x12
+	req[6] = 0xa4
+	req[7] = 0x42
+	_, _ = rand.Read(req[8:20])
+
+	start := time.Now()
+	if _, err := conn.Write(req[:]); err != nil {
+		return 0, false
+	}
+
+	var resp [64]byte
+	n, err := conn.Read(resp[:])
+	if err != nil || n < 20 {
+		return 0, false
+	}
+	if resp[4] == 0x21 && resp[5] == 0x12 && resp[6] == 0xa4 && resp[7] == 0x42 {
+		return time.Since(start), true
+	}
+	return time.Since(start), true
 }

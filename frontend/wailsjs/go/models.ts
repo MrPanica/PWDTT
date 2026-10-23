@@ -9,6 +9,9 @@ export namespace backend {
 	    dns?: string[];
 	    autoReconnect: boolean;
 	    blockIPv6: boolean;
+	    tunnelMode?: string;
+	    proxyPort?: number;
+	    bypassRuSites?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -24,6 +27,9 @@ export namespace backend {
 	        this.dns = source["dns"];
 	        this.autoReconnect = source["autoReconnect"];
 	        this.blockIPv6 = source["blockIPv6"];
+	        this.tunnelMode = source["tunnelMode"];
+	        this.proxyPort = source["proxyPort"];
+	        this.bypassRuSites = source["bypassRuSites"];
 	    }
 	}
 	export class ConnectParams {

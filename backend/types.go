@@ -36,4 +36,7 @@ type AppSettings struct {
 	DNS            []string `json:"dns,omitempty"`            // DNS серверы (по умолчанию 77.88.8.8, 1.1.1.1)
 	AutoReconnect  bool     `json:"autoReconnect"`            // автопереподключение при сбоях воркеров
 	BlockIPv6      bool     `json:"blockIPv6"`                // блокировка утечек IPv6
+	TunnelMode     string   `json:"tunnelMode,omitempty"`     // "tun" (по умолчанию) или "proxy" (SOCKS5)
+	ProxyPort      int      `json:"proxyPort,omitempty"`      // порт SOCKS5 прокси (по умолчанию 10808)
+	BypassRuSites  bool     `json:"bypassRuSites,omitempty"`  // прямой доступ к сайтам РФ/Белого списка по чистому IP
 }

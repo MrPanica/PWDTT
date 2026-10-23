@@ -168,6 +168,24 @@ func (a *App) SetBlockIPv6(v bool) error {
 	return a.store.SaveSettings(settings)
 }
 
+func (a *App) SetTunnelMode(mode string) error {
+	settings := a.store.LoadSettings()
+	settings.TunnelMode = mode
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetProxyPort(port int) error {
+	settings := a.store.LoadSettings()
+	settings.ProxyPort = port
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetBypassRuSites(v bool) error {
+	settings := a.store.LoadSettings()
+	settings.BypassRuSites = v
+	return a.store.SaveSettings(settings)
+}
+
 func (a *App) CheckUpdate() *UpdateInfo {
 	info, err := CheckUpdate(Version)
 	if err != nil {

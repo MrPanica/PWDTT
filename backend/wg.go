@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
+	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
 // WG — управление WireGuard интерфейсом.
@@ -46,6 +48,7 @@ type WG struct {
 	activeExcludeRoutes []string
 	physGW              string // physical gateway saved during apply for restore on teardown
 	physMetric          string // physical gateway metric saved during apply
+	activeProxy         *ProxyServer
 
 	// macOS-specific: соединение с привилегированным helper-процессом
 	helperConn *net.UnixConn
@@ -55,6 +58,9 @@ type WGOptions struct {
 	CustomExcludes []string
 	DNSServers     []string
 	BlockIPv6      bool
+	TunnelMode     string
+	ProxyPort      int
+	BypassRuSites  bool
 }
 
 type wgLogFunc func(msg string)
@@ -114,6 +120,22 @@ var vkExcludeCIDRs = []string{
 	"95.213.0.0/18", "155.212.192.0/20", "185.16.28.0/22",
 	"194.67.64.0/18", "195.82.146.0/23", "213.180.193.0/24",
 	"77.88.0.0/18",
+}
+
+// ruWhitelistCIDRs — диапазоны ключевых сервисов РФ / Белого списка
+// для прямого выхода через шлюз провайдера по чистому IP.
+var ruWhitelistCIDRs = []string{
+	// Yandex
+	"5.45.192.0/18", "5.255.192.0/18", "77.88.0.0/18", "87.250.224.0/19",
+	"93.158.128.0/18", "178.154.128.0/18", "213.180.192.0/19",
+	// Mail.ru / VK / OK
+	"94.100.176.0/20", "128.140.168.0/21", "178.237.16.0/20", "217.69.128.0/19",
+	// Gosuslugi / Rostelecom / Government
+	"109.207.0.0/19", "213.59.0.0/17", "188.254.0.0/17", "81.177.0.0/17", "95.173.128.0/18",
+	// Banks & Finance (Sber, Tinkoff, Alfa, VTB, NSPK/Mir)
+	"194.54.14.0/24", "194.54.64.0/19", "91.194.226.0/23", "91.194.228.0/22", "193.107.244.0/22",
+	// Major RU Infrastructure & Retail (Ozon, Wildberries, Avito, RuTube, Selectel)
+	"198.51.100.0/24", "185.89.12.0/22", "185.89.14.0/23", "195.208.0.0/17", "185.165.120.0/22",
 }
 
 func parseWGConfig(conf string) (addr, mtu string, allowedIPs []string, wgConf string) {
@@ -306,6 +328,10 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	defer w.stateMu.Unlock()
 	w.teardownWindowsLocked()
 
+	if opts.TunnelMode == "proxy" {
+		return w.applyProxyLocked(conf, opts, logf)
+	}
+
 	if err := extractWintun(); err != nil {
 		return fmt.Errorf("extract wintun.dll: %w", err)
 	}
@@ -405,6 +431,9 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 			excludes = append(excludes, ip+"/32")
 		}
 		excludes = append(excludes, vkExcludeCIDRs...)
+		if opts.BypassRuSites {
+			excludes = append(excludes, ruWhitelistCIDRs...)
+		}
 		for _, cidr := range opts.CustomExcludes {
 			if c := strings.TrimSpace(cidr); c != "" {
 				excludes = append(excludes, c)
@@ -482,6 +511,77 @@ func (w *WG) teardownWindowsLocked() {
 		w.activeTun.Close()
 		w.activeTun = nil
 	}
+
+	// Close Proxy Server if active
+	if w.activeProxy != nil {
+		_ = w.activeProxy.Close()
+		w.activeProxy = nil
+	}
+}
+
+func (w *WG) applyProxyLocked(conf string, opts WGOptions, logf wgLogFunc) error {
+	addr, mtuStr, _, wgConf := parseWGConfig(conf)
+	if addr == "" {
+		return fmt.Errorf("Address not found in wg config")
+	}
+
+	mtu := 1280
+	if mtuStr != "" {
+		fmt.Sscanf(mtuStr, "%d", &mtu)
+	}
+	if mtu > 1280 {
+		mtu = 1280
+	}
+
+	ipStr := strings.Split(addr, "/")[0]
+	localIP, err := netip.ParseAddr(ipStr)
+	if err != nil {
+		return fmt.Errorf("parse local IP %s: %w", ipStr, err)
+	}
+
+	dnsIP, _ := netip.ParseAddr("77.88.8.8")
+	if len(opts.DNSServers) > 0 {
+		if d, err := netip.ParseAddr(opts.DNSServers[0]); err == nil {
+			dnsIP = d
+		}
+	}
+
+	logf(fmt.Sprintf("Создание userspace Netstack адаптера (IP: %s, DNS: %s, MTU: %d)", localIP, dnsIP, mtu))
+	tunDev, tnet, err := netstack.CreateNetTUN([]netip.Addr{localIP}, []netip.Addr{dnsIP}, mtu)
+	if err != nil {
+		return fmt.Errorf("create netstack TUN: %w", err)
+	}
+	w.activeTun = tunDev
+
+	logger := &device.Logger{
+		Verbosef: func(format string, args ...interface{}) {},
+		Errorf:   func(format string, args ...interface{}) { logf(fmt.Sprintf(format, args...)) },
+	}
+	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), logger)
+	w.activeDevice = dev
+
+	uapi := uapiConf(wgConf)
+	logf("Применение WireGuard конфига к Netstack")
+	if err := dev.IpcSetOperation(strings.NewReader(uapi)); err != nil {
+		return fmt.Errorf("IpcSet: %w", err)
+	}
+
+	if err := dev.Up(); err != nil {
+		return fmt.Errorf("device up: %w", err)
+	}
+
+	port := opts.ProxyPort
+	if port <= 0 {
+		port = 10808
+	}
+	proxy, err := startProxyServer(tnet, port, logf)
+	if err != nil {
+		return fmt.Errorf("start proxy: %w", err)
+	}
+	w.activeProxy = proxy
+	logf(fmt.Sprintf("Прокси активен: SOCKS5 / HTTP прокси на %s", proxy.Addr()))
+	logf("Режим Прокси: системные сетевые маршруты и адаптеры Windows не затронуты")
+	return nil
 }
 
 func extractWintun() error {

@@ -19,6 +19,9 @@ export interface AppSettings {
   dns?: string[];
   autoReconnect?: boolean;
   blockIPv6?: boolean;
+  tunnelMode?: 'tun' | 'proxy';
+  proxyPort?: number;
+  bypassRuSites?: boolean;
 }
 
 export type TunnelState = 'idle' | 'connecting' | 'connected' | 'disconnecting';
@@ -32,4 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dns: ['77.88.8.8', '1.1.1.1'],
   autoReconnect: true,
   blockIPv6: true,
+  tunnelMode: 'tun',
+  proxyPort: 10808,
+  bypassRuSites: true,
 };

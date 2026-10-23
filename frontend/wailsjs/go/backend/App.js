@@ -74,6 +74,10 @@ export function SetBlockIPv6(arg1) {
   return window['go']['backend']['App']['SetBlockIPv6'](arg1);
 }
 
+export function SetBypassRuSites(arg1) {
+  return window['go']['backend']['App']['SetBypassRuSites'](arg1);
+}
+
 export function SetCustomExcludes(arg1) {
   return window['go']['backend']['App']['SetCustomExcludes'](arg1);
 }
@@ -88,6 +92,14 @@ export function SetObfsAccepted(arg1) {
 
 export function SetObfsMode(arg1) {
   return window['go']['backend']['App']['SetObfsMode'](arg1);
+}
+
+export function SetProxyPort(arg1) {
+  return window['go']['backend']['App']['SetProxyPort'](arg1);
+}
+
+export function SetTunnelMode(arg1) {
+  return window['go']['backend']['App']['SetTunnelMode'](arg1);
 }
 
 export function SetTurnTCP(arg1) {
