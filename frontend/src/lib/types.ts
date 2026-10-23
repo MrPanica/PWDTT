@@ -28,6 +28,7 @@ export interface AppSettings {
   vkToken?: string;
   vkUserId?: number;
   vkUserName?: string;
+  vkClientId?: string;
 }
 
 export interface VKProfileInfo {
@@ -62,4 +63,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
     'ozon.ru', '*.ozon.ru', 'wildberries.ru', '*.wildberries.ru', 'avito.ru',
     'rutube.ru', '*.rutube.ru', 'kinopoisk.ru', '2gis.ru', 'hh.ru', 'selectel.ru'
   ],
+  vkClientId: '2685278',
 };

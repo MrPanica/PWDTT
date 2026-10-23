@@ -18,6 +18,7 @@ export namespace backend {
 	    vkToken?: string;
 	    vkUserId?: number;
 	    vkUserName?: string;
+	    vkClientId?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -42,6 +43,7 @@ export namespace backend {
 	        this.vkToken = source["vkToken"];
 	        this.vkUserId = source["vkUserId"];
 	        this.vkUserName = source["vkUserName"];
+	        this.vkClientId = source["vkClientId"];
 	    }
 	}
 	export class ConnectParams {

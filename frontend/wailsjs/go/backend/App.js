@@ -54,8 +54,8 @@ export function GetSettings() {
   return window['go']['backend']['App']['GetSettings']();
 }
 
-export function GetVKAuthURL() {
-  return window['go']['backend']['App']['GetVKAuthURL']();
+export function GetVKAuthURL(arg1) {
+  return window['go']['backend']['App']['GetVKAuthURL'](arg1);
 }
 
 export function GetVKStatus() {
@@ -144,6 +144,10 @@ export function SetTunnelMode(arg1) {
 
 export function SetTurnTCP(arg1) {
   return window['go']['backend']['App']['SetTurnTCP'](arg1);
+}
+
+export function SetVKClientID(arg1) {
+  return window['go']['backend']['App']['SetVKClientID'](arg1);
 }
 
 export function Shutdown(arg1) {

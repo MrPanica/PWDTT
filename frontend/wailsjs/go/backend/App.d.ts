@@ -29,7 +29,7 @@ export function GetProfile(arg1:string):Promise<backend.ProfileData>;
 
 export function GetSettings():Promise<backend.AppSettings>;
 
-export function GetVKAuthURL():Promise<string>;
+export function GetVKAuthURL(arg1:string):Promise<string>;
 
 export function GetVKStatus():Promise<backend.VKProfileInfo>;
 
@@ -74,6 +74,8 @@ export function SetRoutingMode(arg1:string):Promise<void>;
 export function SetTunnelMode(arg1:string):Promise<void>;
 
 export function SetTurnTCP(arg1:boolean):Promise<void>;
+
+export function SetVKClientID(arg1:string):Promise<void>;
 
 export function Shutdown(arg1:context.Context):Promise<void>;
 

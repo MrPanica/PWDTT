@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -210,8 +211,18 @@ func (a *App) GetDefaultDirectDomains() []string {
 	return defaultDirectDomains
 }
 
-func (a *App) GetVKAuthURL() string {
-	return GetVKAuthURL()
+func (a *App) GetVKAuthURL(clientID string) string {
+	if clientID == "" {
+		s := a.store.LoadSettings()
+		clientID = s.VKClientID
+	}
+	return GetVKAuthURL(clientID)
+}
+
+func (a *App) SetVKClientID(id string) error {
+	settings := a.store.LoadSettings()
+	settings.VKClientID = strings.TrimSpace(id)
+	return a.store.SaveSettings(settings)
 }
 
 func (a *App) LoginVK(tokenOrURL string) (*VKProfileInfo, error) {
