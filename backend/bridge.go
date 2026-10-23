@@ -5,20 +5,23 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	core "wg-turn-client"
 )
 
 // Bridge — мост между App.go и ядром.
 type Bridge struct {
-	ctx     context.Context
-	store   *Store
-	onEvent func(name string, args ...any)
-	mu      sync.Mutex
-	core    *core.Core
-	running bool
-	logFile *LogFile // полный лог сессии
-	session uint64   // номер сессии; stale forwardEvents не должен трогать новую
+	ctx              context.Context
+	store            *Store
+	onEvent          func(name string, args ...any)
+	mu               sync.Mutex
+	core             *core.Core
+	running          bool
+	logFile          *LogFile // полный лог сессии
+	session          uint64   // номер сессии; stale forwardEvents не должен трогать новую
+	userDisconnected bool     // флаг ручного отключения пользователем
+	lastParams       ConnectParams
 }
 
 func NewBridge(ctx context.Context, store *Store, onEvent func(string, ...any)) *Bridge {
@@ -37,6 +40,8 @@ func (b *Bridge) Connect(params ConnectParams) error {
 	b.running = true
 	b.session++
 	sessID := b.session
+	b.userDisconnected = false
+	b.lastParams = params
 	b.mu.Unlock()
 
 	// resetRunning сбрасывает флаг при любой ошибке до запуска forwardEvents
@@ -102,6 +107,7 @@ func (b *Bridge) Connect(params ConnectParams) error {
 
 func (b *Bridge) Disconnect() {
 	b.mu.Lock()
+	b.userDisconnected = true
 	c := b.core
 	b.mu.Unlock()
 
@@ -180,7 +186,13 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 					}
 					b.mu.Unlock()
 				}
-				if err := wg.Apply(ev.Data, ev.TurnIPs, wgLogf); err != nil {
+				settings := b.store.LoadSettings()
+				opts := WGOptions{
+					CustomExcludes: settings.CustomExcludes,
+					DNSServers:     settings.DNS,
+					BlockIPv6:      settings.BlockIPv6,
+				}
+				if err := wg.Apply(ev.Data, ev.TurnIPs, opts, wgLogf); err != nil {
 					b.onEvent("error", fmt.Sprintf("[WG] Ошибка: %v", err))
 				} else {
 					b.onEvent("log", "INFO", "[WG] Конфиг применён, туннель активен")
@@ -199,6 +211,8 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 	b.mu.Lock()
 	current := b.session == sessID
 	curSession := b.session
+	userDisc := b.userDisconnected
+	lastParams := b.lastParams
 	if current {
 		b.running = false
 		b.core = nil
@@ -216,4 +230,25 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 
 	b.onEvent("state_changed", "disconnected")
 	log.Printf("[BRIDGE] Ядро завершилось")
+
+	// Авто-переподключение при неожиданном разрыве связи
+	settings := b.store.LoadSettings()
+	if settings.AutoReconnect && !userDisc && len(lastParams.Hashes) > 0 {
+		b.onEvent("log", "WARN", "[AutoReconnect] Связь разорвана. Повторное подключение через 3 секунды...")
+		b.onEvent("state_changed", "connecting")
+		go func() {
+			time.Sleep(3 * time.Second)
+			b.mu.Lock()
+			shouldReconnect := !b.userDisconnected && !b.running
+			b.mu.Unlock()
+			if shouldReconnect {
+				log.Printf("[BRIDGE] Попытка авто-переподключения...")
+				if err := b.Connect(lastParams); err != nil {
+					log.Printf("[BRIDGE] Авто-переподключение не удалось: %v", err)
+					b.onEvent("error", fmt.Sprintf("Авто-реконнект: %v", err))
+					b.onEvent("state_changed", "disconnected")
+				}
+			}
+		}()
+	}
 }

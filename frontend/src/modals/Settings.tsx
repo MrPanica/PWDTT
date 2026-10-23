@@ -2,7 +2,21 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { IconSettings2, IconX, IconHeartFilled, IconBug, IconAlertTriangle } from '@tabler/icons-react';
 import { settingsStore } from '../lib/store';
 import type { AppSettings } from '../lib/types';
-import { SetAutoStart, GetAutoStart, GetVersion, GenerateReport, GetObfsAccepted, SetObfsAccepted, SetObfsMode } from '../../wailsjs/go/backend/App';
+import { 
+  SetAutoStart, 
+  GetVersion, 
+  GenerateReport, 
+  GetObfsAccepted, 
+  SetObfsAccepted, 
+  SetObfsMode,
+  GetSettings,
+  SaveSettings,
+  SetCustomExcludes,
+  SetDNS,
+  SetAutoReconnect,
+  SetBlockIPv6,
+  SetTurnTCP
+} from '../../wailsjs/go/backend/App';
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { logStore } from '../lib/stores/logStore';
 import { toastStore } from '../lib/stores/toastStore';
@@ -23,6 +37,7 @@ export default function Settings({ onClose }: Props) {
     setSettings(s => {
       const next = { ...s, [key]: value };
       settingsStore.save(next);
+      SaveSettings(next as any).catch(() => {});
       return next;
     });
   }, []);
@@ -32,8 +47,24 @@ export default function Settings({ onClose }: Props) {
   }, []);
 
   useEffect(() => {
-    GetAutoStart().then(v => {
-      if (v !== settings.autoStart) update('autoStart', v);
+    GetSettings().then(s => {
+      if (s) {
+        setSettings(prev => {
+          const next: AppSettings = {
+            ...prev,
+            autoStart: s.autoStart ?? prev.autoStart,
+            obfsMode: (s.obfsMode as 'audio' | 'video') ?? prev.obfsMode,
+            obfsAccepted: s.obfsAccepted ?? prev.obfsAccepted,
+            turnTcp: s.turnTcp ?? prev.turnTcp,
+            customExcludes: s.customExcludes ?? prev.customExcludes,
+            dns: s.dns ?? prev.dns,
+            autoReconnect: s.autoReconnect ?? prev.autoReconnect,
+            blockIPv6: s.blockIPv6 ?? prev.blockIPv6,
+          };
+          settingsStore.save(next);
+          return next;
+        });
+      }
     }).catch(() => { toastStore.show('Не удалось загрузить настройки', 3000); });
     GetObfsAccepted().then(v => {
       update('obfsAccepted', v);
@@ -53,7 +84,11 @@ export default function Settings({ onClose }: Props) {
     const mode = settings.obfsMode || 'audio';
     const accepted = settings.obfsAccepted ? 'да' : 'нет';
     const transport = settings.turnTcp ? 'TCP' : 'UDP';
-    const full = report + `\n## Settings\n- Obfuscation: ${mode}\n- Obfs accepted: ${accepted}\n- Transport: ${transport}\n`;
+    const autoRec = settings.autoReconnect ? 'да' : 'нет';
+    const blk6 = settings.blockIPv6 ? 'да' : 'нет';
+    const dnsStr = (settings.dns || []).join(', ');
+    const excludesStr = (settings.customExcludes || []).join(', ');
+    const full = report + `\n## Settings\n- Obfuscation: ${mode}\n- Obfs accepted: ${accepted}\n- Transport: ${transport}\n- AutoReconnect: ${autoRec}\n- BlockIPv6: ${blk6}\n- DNS: ${dnsStr}\n- Bypass: ${excludesStr}\n`;
     await navigator.clipboard.writeText(full);
     setCopiedReport(true);
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
@@ -114,9 +149,67 @@ export default function Settings({ onClose }: Props) {
           <div className="st-row">
             <span>Транспорт TURN</span>
             <div className="st-segment">
-              <button type="button" className={`st-seg-btn${!settings.turnTcp ? ' st-seg-btn--active' : ''}`} onClick={() => update('turnTcp', false)}>UDP</button>
-              <button type="button" className={`st-seg-btn${settings.turnTcp ? ' st-seg-btn--active' : ''}`} onClick={() => update('turnTcp', true)}>TCP</button>
+              <button type="button" className={`st-seg-btn${!settings.turnTcp ? ' st-seg-btn--active' : ''}`} onClick={() => {
+                update('turnTcp', false);
+                SetTurnTCP(false);
+              }}>UDP</button>
+              <button type="button" className={`st-seg-btn${settings.turnTcp ? ' st-seg-btn--active' : ''}`} onClick={() => {
+                update('turnTcp', true);
+                SetTurnTCP(true);
+              }}>TCP</button>
             </div>
+          </div>
+
+          <div className="st-row">
+            <span>Авто-переподключение <span className="st-subtext">при сбоях</span></span>
+            <button type="button" className={`st-toggle st-toggle--${settings.autoReconnect ? 'on' : 'off'}`} aria-label={settings.autoReconnect ? 'Отключить авто-реконнект' : 'Включить авто-реконнект'} onClick={() => {
+              const next = !settings.autoReconnect;
+              update('autoReconnect', next);
+              SetAutoReconnect(next);
+            }} />
+          </div>
+
+          <div className="st-row">
+            <span>Блокировка IPv6 <span className="st-subtext">от утечек</span></span>
+            <button type="button" className={`st-toggle st-toggle--${settings.blockIPv6 ? 'on' : 'off'}`} aria-label={settings.blockIPv6 ? 'Отключить блок IPv6' : 'Включить блок IPv6'} onClick={() => {
+              const next = !settings.blockIPv6;
+              update('blockIPv6', next);
+              SetBlockIPv6(next);
+            }} />
+          </div>
+
+          <div className="st-col">
+            <div className="st-col-header">
+              <span>DNS серверы <span className="st-subtext">через запятую</span></span>
+            </div>
+            <input
+              type="text"
+              className="st-input"
+              value={(settings.dns || ['77.88.8.8', '1.1.1.1']).join(', ')}
+              placeholder="77.88.8.8, 1.1.1.1"
+              onChange={e => {
+                const parts = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                update('dns', parts);
+                SetDNS(parts);
+              }}
+            />
+          </div>
+
+          <div className="st-col">
+            <div className="st-col-header">
+              <span>Обход VPN (Bypass CIDR) <span className="st-subtext">построчно</span></span>
+            </div>
+            <textarea
+              className="st-textarea"
+              rows={2}
+              value={(settings.customExcludes || ['198.51.100.0/24']).join('\n')}
+              placeholder="198.51.100.0/24&#10;192.168.1.0/24"
+              onChange={e => {
+                const parts = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
+                update('customExcludes', parts);
+                SetCustomExcludes(parts);
+              }}
+            />
           </div>
 
           <div className="st-info">

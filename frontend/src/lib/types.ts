@@ -15,6 +15,10 @@ export interface AppSettings {
   obfsMode: 'audio' | 'video';
   obfsAccepted: boolean;
   turnTcp: boolean;
+  customExcludes?: string[];
+  dns?: string[];
+  autoReconnect?: boolean;
+  blockIPv6?: boolean;
 }
 
 export type TunnelState = 'idle' | 'connecting' | 'connected' | 'disconnecting';
@@ -24,4 +28,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   obfsMode: 'audio',
   obfsAccepted: false,
   turnTcp: false,
+  customExcludes: ['198.51.100.0/24'],
+  dns: ['77.88.8.8', '1.1.1.1'],
+  autoReconnect: true,
+  blockIPv6: true,
 };

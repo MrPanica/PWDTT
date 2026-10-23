@@ -6,7 +6,7 @@ import (
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const Version = "1.6.0"
+const Version = "1.7.0"
 
 // App — главный объект приложения.
 // Wails привязывает его методы к frontend через Bind().
@@ -123,6 +123,48 @@ func (a *App) GetObfsAccepted() bool {
 func (a *App) SetObfsAccepted(v bool) error {
 	settings := a.store.LoadSettings()
 	settings.ObfsAccepted = v
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) GetSettings() AppSettings {
+	return a.store.LoadSettings()
+}
+
+func (a *App) SaveSettings(settings AppSettings) error {
+	if err := a.store.SaveSettings(settings); err != nil {
+		return err
+	}
+	_ = setAutoStart(settings.AutoStart)
+	return nil
+}
+
+func (a *App) SetTurnTCP(v bool) error {
+	settings := a.store.LoadSettings()
+	settings.TurnTCP = v
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetCustomExcludes(excludes []string) error {
+	settings := a.store.LoadSettings()
+	settings.CustomExcludes = excludes
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetDNS(dns []string) error {
+	settings := a.store.LoadSettings()
+	settings.DNS = dns
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetAutoReconnect(v bool) error {
+	settings := a.store.LoadSettings()
+	settings.AutoReconnect = v
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetBlockIPv6(v bool) error {
+	settings := a.store.LoadSettings()
+	settings.BlockIPv6 = v
 	return a.store.SaveSettings(settings)
 }
 

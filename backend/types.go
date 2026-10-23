@@ -28,8 +28,12 @@ type ProfileData struct {
 
 // AppSettings — настройки приложения, хранятся в ~/.config/pwdtt/config.json.
 type AppSettings struct {
-	AutoStart    bool   `json:"autoStart"`    // автозапуск при старте системы
-	ObfsMode     string `json:"obfsMode"`     // audio/video
-	ObfsAccepted bool   `json:"obfsAccepted"` // пользователь принял предупреждение об обфускации
-	TurnTCP      bool   `json:"turnTcp"`      // использовать TCP транспорт
+	AutoStart      bool     `json:"autoStart"`                // автозапуск при старте системы
+	ObfsMode       string   `json:"obfsMode"`                 // audio/video
+	ObfsAccepted   bool     `json:"obfsAccepted"`             // пользователь принял предупреждение об обфускации
+	TurnTCP        bool     `json:"turnTcp"`                  // использовать TCP транспорт
+	CustomExcludes []string `json:"customExcludes,omitempty"` // пользовательские CIDR для прямого доступа мимо туннеля
+	DNS            []string `json:"dns,omitempty"`            // DNS серверы (по умолчанию 77.88.8.8, 1.1.1.1)
+	AutoReconnect  bool     `json:"autoReconnect"`            // автопереподключение при сбоях воркеров
+	BlockIPv6      bool     `json:"blockIPv6"`                // блокировка утечек IPv6
 }

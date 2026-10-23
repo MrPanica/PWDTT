@@ -1,10 +1,16 @@
 .st-overlay { position: fixed; inset: 0; background: var(--overlay-bg); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 100; animation: overlay-in 0.3s ease-out; }
-.st-modal { background: var(--surface); border-radius: 14px; padding: 20px; width: 380px; max-width: 95vw; box-shadow: var(--shadow); animation: modal-in 0.3s ease-out; border: 1px solid var(--border); }
+.st-modal { background: var(--surface); border-radius: 14px; padding: 20px; width: 400px; max-width: 95vw; max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow); animation: modal-in 0.3s ease-out; border: 1px solid var(--border); }
 .st-header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--text); }
 .st-title { font-size: 16px; font-weight: 600; flex: 1; color: var(--text); }
 .st-close { background: none; border: none; cursor: pointer; font-size: 18px; color: var(--text); line-height: 1; padding: 0; }
 .st-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--border-2); font-size: 14px; color: var(--text); }
 .st-row:last-of-type { border-bottom: none; }
+.st-subtext { font-size: 11px; color: var(--text-3); font-weight: 400; margin-left: 4px; }
+.st-col { padding: 11px 0; border-bottom: 1px solid var(--border-2); }
+.st-col-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 14px; color: var(--text); }
+.st-input, .st-textarea { width: 100%; box-sizing: border-box; background: var(--seg-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--text); font-size: 12px; font-family: inherit; outline: none; transition: border-color 0.15s; }
+.st-input:focus, .st-textarea:focus { border-color: var(--accent); }
+.st-textarea { resize: vertical; min-height: 44px; }
 .st-badge { display: inline-block; font-size: 9px; font-weight: 700; color: var(--accent); background: var(--accent-dim, rgba(139,92,246,0.15)); padding: 1px 5px; border-radius: 4px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.3px; }
 .st-segment { display: flex; gap: 4px; background: var(--seg-bg); border-radius: 8px; padding: 3px; }
 .st-seg-btn { padding: 5px 12px; border: none; border-radius: 6px; background: transparent; color: var(--text-3); font-size: 12px; font-family: 'Geist', sans-serif; font-weight: 600; cursor: pointer; transition: all 0.15s; }

@@ -1,5 +1,31 @@
 export namespace backend {
 	
+	export class AppSettings {
+	    autoStart: boolean;
+	    obfsMode: string;
+	    obfsAccepted: boolean;
+	    turnTcp: boolean;
+	    customExcludes?: string[];
+	    dns?: string[];
+	    autoReconnect: boolean;
+	    blockIPv6: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new AppSettings(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.autoStart = source["autoStart"];
+	        this.obfsMode = source["obfsMode"];
+	        this.obfsAccepted = source["obfsAccepted"];
+	        this.turnTcp = source["turnTcp"];
+	        this.customExcludes = source["customExcludes"];
+	        this.dns = source["dns"];
+	        this.autoReconnect = source["autoReconnect"];
+	        this.blockIPv6 = source["blockIPv6"];
+	    }
+	}
 	export class ConnectParams {
 	    peerAddr: string;
 	    password: string;

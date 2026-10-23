@@ -45,22 +45,29 @@ type WG struct {
 	activeTun           tun.Device
 	activeExcludeRoutes []string
 	physGW              string // physical gateway saved during apply for restore on teardown
+	physMetric          string // physical gateway metric saved during apply
 
 	// macOS-specific: соединение с привилегированным helper-процессом
 	helperConn *net.UnixConn
 }
 
+type WGOptions struct {
+	CustomExcludes []string
+	DNSServers     []string
+	BlockIPv6      bool
+}
+
 type wgLogFunc func(msg string)
 
-func (w *WG) Apply(conf string, turnIPs []string, logf wgLogFunc) error {
+func (w *WG) Apply(conf string, turnIPs []string, opts WGOptions, logf wgLogFunc) error {
 	if logf == nil {
 		logf = func(msg string) { log.Printf("[WG] %s", msg) }
 	}
 	switch runtime.GOOS {
 	case "linux":
-		return w.applyLinux(conf, turnIPs, logf)
+		return w.applyLinux(conf, turnIPs, opts, logf)
 	case "windows":
-		return w.applyWindows(conf, turnIPs, logf)
+		return w.applyWindows(conf, turnIPs, opts, logf)
 	case "darwin":
 		return w.applyDarwin(conf, turnIPs, logf)
 	default:
@@ -106,7 +113,7 @@ var vkExcludeCIDRs = []string{
 	"93.186.224.0/21", "95.142.192.0/21", "95.163.0.0/16",
 	"95.213.0.0/18", "155.212.192.0/20", "185.16.28.0/22",
 	"194.67.64.0/18", "195.82.146.0/23", "213.180.193.0/24",
-	"77.88.0.0/18", "8.8.8.0/24", "1.1.1.0/24",
+	"77.88.0.0/18",
 }
 
 func parseWGConfig(conf string) (addr, mtu string, allowedIPs []string, wgConf string) {
@@ -148,7 +155,7 @@ func parseWGConfig(conf string) (addr, mtu string, allowedIPs []string, wgConf s
 // LINUX — ip/wg команды через sudo
 // ═══════════════════════════════════════════════════
 
-func (w *WG) applyLinux(conf string, turnIPs []string, logf wgLogFunc) error {
+func (w *WG) applyLinux(conf string, turnIPs []string, opts WGOptions, logf wgLogFunc) error {
 	w.teardownLinux()
 
 	addr, mtu, allowedIPs, wgConf := parseWGConfig(conf)
@@ -198,6 +205,13 @@ func (w *WG) applyLinux(conf string, turnIPs []string, logf wgLogFunc) error {
 		for _, cidr := range vkExcludeCIDRs {
 			if runCmdLinux("ip", "route", "add", cidr, "via", gw) == nil {
 				routes = append(routes, cidr)
+			}
+		}
+		for _, cidr := range opts.CustomExcludes {
+			if c := strings.TrimSpace(cidr); c != "" {
+				if runCmdLinux("ip", "route", "add", c, "via", gw) == nil {
+					routes = append(routes, c)
+				}
 			}
 		}
 		for _, dns := range localDNSServers() {
@@ -287,7 +301,7 @@ var wintunDLLData []byte
 // InitWintun устанавливает wintun.dll (вызывается из main_windows.go).
 func InitWintun(dll []byte) { wintunDLLData = dll }
 
-func (w *WG) applyWindows(conf string, turnIPs []string, logf wgLogFunc) error {
+func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wgLogFunc) error {
 	w.stateMu.Lock()
 	defer w.stateMu.Unlock()
 	w.teardownWindowsLocked()
@@ -301,9 +315,12 @@ func (w *WG) applyWindows(conf string, turnIPs []string, logf wgLogFunc) error {
 		return fmt.Errorf("Address not found in wg config")
 	}
 
-	mtu := 1300
+	mtu := 1280
 	if mtuStr != "" {
 		fmt.Sscanf(mtuStr, "%d", &mtu)
+	}
+	if mtu > 1280 {
+		mtu = 1280
 	}
 
 	// Create wintun TUN interface
@@ -347,22 +364,52 @@ func (w *WG) applyWindows(conf string, turnIPs []string, logf wgLogFunc) error {
 	_ = runCmdWindows("netsh", "interface", "ip", "set", "interface",
 		"interface="+wgIface, "metric=1")
 
-	// Get physical gateway and raise its metric so WG takes priority
-	gw := defaultGatewayWindows()
-	logf(fmt.Sprintf("Default gateway: %s", gw))
+	// Set IPv4 subinterface MTU in Windows TCP/IP stack (critical fix for TLS / large packets)
+	_ = runCmdWindows("netsh", "interface", "ipv4", "set", "subinterface",
+		"interface="+wgIface, fmt.Sprintf("mtu=%d", mtu), "store=active")
+
+	// Set primary and secondary DNS servers directly on the tunnel interface
+	dnsPrimary := "77.88.8.8"
+	dnsSecondary := "1.1.1.1"
+	if len(opts.DNSServers) > 0 && opts.DNSServers[0] != "" {
+		dnsPrimary = opts.DNSServers[0]
+	}
+	if len(opts.DNSServers) > 1 && opts.DNSServers[1] != "" {
+		dnsSecondary = opts.DNSServers[1]
+	}
+	_ = runCmdWindows("netsh", "interface", "ip", "set", "dns",
+		"name="+wgIface, "source=static", dnsPrimary, "primary")
+	_ = runCmdWindows("netsh", "interface", "ip", "add", "dns",
+		"name="+wgIface, dnsSecondary, "index=2")
+
+	// Block IPv6 leaks if requested
+	if opts.BlockIPv6 {
+		_ = runCmdWindows("netsh", "interface", "ipv6", "set", "interface", "interface="+wgIface, "metric=1")
+		_ = runCmdWindows("netsh", "interface", "ipv6", "add", "route", "::/0", wgIface, "metric=1")
+	}
+
+	// Get physical gateway and exact original metric, then raise metric so WG takes priority
+	gw, metric := defaultGatewayWindows()
+	logf(fmt.Sprintf("Default gateway: %s (metric %s)", gw, metric))
 	if gw != "" {
-		// Save original metric for restore on teardown
+		// Save original gateway and metric for precise restore on teardown
 		w.physGW = gw
+		w.physMetric = metric
 		_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", gw, "metric", "9999")
 	}
 
-	// Exclude routes — VK IPs, DNS, etc go via physical gateway (bypass tunnel)
+	// Exclude routes — VK IPs, TURN IPs, and user custom bypass CIDRs go via physical gateway
 	var excludes []string
 	if gw != "" {
 		for _, ip := range turnIPs {
 			excludes = append(excludes, ip+"/32")
 		}
 		excludes = append(excludes, vkExcludeCIDRs...)
+		for _, cidr := range opts.CustomExcludes {
+			if c := strings.TrimSpace(cidr); c != "" {
+				excludes = append(excludes, c)
+			}
+		}
 		for _, cidr := range excludes {
 			ip, mask, err := parseCIDR(cidr)
 			if err != nil {
@@ -400,8 +447,13 @@ func (w *WG) teardownWindowsLocked() {
 
 	// Restore physical gateway metric (must happen BEFORE closing WG device)
 	if w.physGW != "" {
-		_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", w.physGW, "metric", "35")
+		metric := w.physMetric
+		if metric == "" {
+			metric = "35"
+		}
+		_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", w.physGW, "metric", metric)
 		w.physGW = ""
+		w.physMetric = ""
 	}
 
 	// Delete exclude routes
@@ -516,20 +568,20 @@ func runCmdWindows(name string, args ...string) error {
 	return nil
 }
 
-func defaultGatewayWindows() string {
+func defaultGatewayWindows() (string, string) {
 	cmd := exec.Command("cmd", "/c", "route print 0.0.0.0")
 	hideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 3 && fields[0] == "0.0.0.0" && fields[1] == "0.0.0.0" {
-			return fields[2]
+		if len(fields) >= 5 && fields[0] == "0.0.0.0" && fields[1] == "0.0.0.0" {
+			return fields[2], fields[4]
 		}
 	}
-	return ""
+	return "", ""
 }
 
 func parseCIDR(cidr string) (ip, mask string, err error) {

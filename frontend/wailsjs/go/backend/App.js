@@ -66,6 +66,34 @@ export function SetObfsMode(arg1) {
   return window['go']['backend']['App']['SetObfsMode'](arg1);
 }
 
+export function GetSettings() {
+  return window['go']['backend']['App']['GetSettings']();
+}
+
+export function SaveSettings(arg1) {
+  return window['go']['backend']['App']['SaveSettings'](arg1);
+}
+
+export function SetTurnTCP(arg1) {
+  return window['go']['backend']['App']['SetTurnTCP'](arg1);
+}
+
+export function SetCustomExcludes(arg1) {
+  return window['go']['backend']['App']['SetCustomExcludes'](arg1);
+}
+
+export function SetDNS(arg1) {
+  return window['go']['backend']['App']['SetDNS'](arg1);
+}
+
+export function SetAutoReconnect(arg1) {
+  return window['go']['backend']['App']['SetAutoReconnect'](arg1);
+}
+
+export function SetBlockIPv6(arg1) {
+  return window['go']['backend']['App']['SetBlockIPv6'](arg1);
+}
+
 export function Shutdown(arg1) {
   return window['go']['backend']['App']['Shutdown'](arg1);
 }

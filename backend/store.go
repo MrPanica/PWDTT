@@ -44,7 +44,15 @@ func NewStore() *Store {
 // Если файла нет — возвращает дефолтные настройки.
 // Если obfsAccepted = false — obfsMode принудительно 'audio'.
 func (s *Store) LoadSettings() AppSettings {
-	defaults := AppSettings{AutoStart: true, ObfsMode: "audio", ObfsAccepted: false}
+	defaults := AppSettings{
+		AutoStart:      true,
+		ObfsMode:       "audio",
+		ObfsAccepted:   false,
+		CustomExcludes: []string{"198.51.100.0/24"},
+		DNS:            []string{"77.88.8.8", "1.1.1.1"},
+		AutoReconnect:  true,
+		BlockIPv6:      true,
+	}
 	data, err := os.ReadFile(filepath.Join(s.baseDir, "config.json"))
 	if err != nil {
 		return defaults
@@ -55,6 +63,9 @@ func (s *Store) LoadSettings() AppSettings {
 	}
 	if !settings.ObfsAccepted {
 		settings.ObfsMode = "audio"
+	}
+	if len(settings.DNS) == 0 {
+		settings.DNS = []string{"77.88.8.8", "1.1.1.1"}
 	}
 	return settings
 }
