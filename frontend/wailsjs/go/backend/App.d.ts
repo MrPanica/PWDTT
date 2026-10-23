@@ -19,6 +19,8 @@ export function GenerateVKCalls(arg1:number):Promise<Array<string>>;
 
 export function GetAutoStart():Promise<boolean>;
 
+export function GetConnectionsSnapshot():Promise<backend.ConnectionsSnapshot>;
+
 export function GetDefaultDirectDomains():Promise<Array<string>>;
 
 export function GetObfsAccepted():Promise<boolean>;

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   IconPlugConnected,
   IconTerminal2,
+  IconActivity,
   IconSettings2,
   IconSun,
   IconMoon,
@@ -10,8 +11,9 @@ import {
 import { themeStore } from '../lib/stores/themeStore';
 
 const NAV = [
-  { path: '/', icon: <IconPlugConnected stroke={2} size={22} /> },
-  { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} /> },
+  { path: '/', icon: <IconPlugConnected stroke={2} size={22} />, title: 'Подключение' },
+  { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} />, title: 'Логи' },
+  { path: '/connections', icon: <IconActivity stroke={2} size={22} />, title: 'Соединения' },
 ];
 
 const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {

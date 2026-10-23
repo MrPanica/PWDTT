@@ -34,6 +34,10 @@ export function GetAutoStart() {
   return window['go']['backend']['App']['GetAutoStart']();
 }
 
+export function GetConnectionsSnapshot() {
+  return window['go']['backend']['App']['GetConnectionsSnapshot']();
+}
+
 export function GetDefaultDirectDomains() {
   return window['go']['backend']['App']['GetDefaultDirectDomains']();
 }

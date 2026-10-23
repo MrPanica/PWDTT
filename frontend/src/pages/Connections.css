@@ -1,0 +1,285 @@
+.conns-main {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 2px 2px 0;
+  display: flex;
+  flex-direction: column;
+  animation: page-in 0.25s ease-out;
+}
+
+.conns-card {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* Speed and Stats summary bar */
+.conns-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border-2);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.speed-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.speed-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.speed-icon-down {
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+}
+
+.speed-icon-up {
+  color: #a855f7;
+  display: flex;
+  align-items: center;
+}
+
+.speed-val {
+  font-family: 'Geist', monospace, sans-serif;
+  letter-spacing: -0.3px;
+}
+
+.speed-total {
+  font-size: 11px;
+  color: var(--text-3);
+  font-weight: 500;
+  margin-left: 2px;
+}
+
+.summary-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sum-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sum-badge--tunnel {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(139, 92, 246, 0.25);
+}
+
+.sum-badge--direct {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.sum-badge--total {
+  background: var(--seg-bg);
+  color: var(--text-2);
+  border: 1px solid var(--border-2);
+}
+
+/* Toolbar */
+.conns-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-2);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.conns-search-wrap {
+  flex: 1;
+  min-width: 180px;
+  max-width: 280px;
+  position: relative;
+}
+
+.conns-search-input {
+  width: 100%;
+  padding: 6px 32px 6px 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  font-size: 12px;
+  color: var(--text);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.conns-search-icon {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.conns-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Table */
+.conns-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.conns-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--text);
+  text-align: left;
+}
+
+.conns-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.conns-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border-2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.conns-table tr:hover td {
+  background: var(--bg-2);
+}
+
+.proc-col {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.proc-name {
+  color: var(--text);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.proc-pid {
+  font-size: 10px;
+  color: var(--text-4);
+  background: var(--seg-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-family: monospace;
+}
+
+.proto-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--seg-bg);
+  color: var(--text-2);
+}
+
+.addr-text {
+  font-family: 'Geist', monospace, sans-serif;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.addr-remote {
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* Route Badges */
+.route-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.route-badge--tunnel {
+  background: rgba(139, 92, 246, 0.15);
+  color: #a855f7;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+.route-badge--direct {
+  background: rgba(34, 197, 94, 0.12);
+  color: #22c55e;
+  border: 1px solid rgba(34, 197, 94, 0.25);
+}
+
+.route-badge--local {
+  background: var(--seg-bg);
+  color: var(--text-3);
+  border: 1px solid var(--border);
+}
+
+.state-tag {
+  font-size: 10px;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+
+.state-tag--estab {
+  color: #22c55e;
+  font-weight: 600;
+}
+
+.conns-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  gap: 8px;
+  padding: 40px 0;
+  font-size: 14px;
+}

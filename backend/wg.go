@@ -109,6 +109,28 @@ func (w *WG) Teardown() {
 	}
 }
 
+func (w *WG) GetActiveExcludeCIDRs() []string {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
+	res := make([]string, len(w.activeExcludeRoutes))
+	copy(res, w.activeExcludeRoutes)
+	return res
+}
+
+func (w *WG) IsTunnelActive() bool {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
+	return w.activeDevice != nil || w.activeTun != nil || w.activeProxy != nil
+}
+
+func GetActiveExcludeCIDRs() []string {
+	return wg.GetActiveExcludeCIDRs()
+}
+
+func IsTunnelActive() bool {
+	return wg.IsTunnelActive()
+}
+
 // ═══════════════════════════════════════════════════
 // COMMON — парсинг конфига
 // ═══════════════════════════════════════════════════

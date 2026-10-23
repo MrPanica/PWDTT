@@ -323,6 +323,56 @@ func (a *App) CheckUpdate() *UpdateInfo {
 	return info
 }
 
+func (a *App) GetConnectionsSnapshot() (*ConnectionsSnapshot, error) {
+	tunnelActive := a.IsRunning() && IsTunnelActive()
+
+	excludes := GetActiveExcludeCIDRs()
+	settings := a.store.LoadSettings()
+	if len(excludes) == 0 {
+		excludes = append(excludes, settings.CustomExcludes...)
+		if settings.BypassRuSites {
+			excludes = append(excludes, ruWhitelistCIDRs...)
+		}
+	}
+
+	conns, err := GetSystemConnections(excludes, tunnelActive)
+	if err != nil {
+		return nil, err
+	}
+
+	rx, tx, _ := GetInterfaceTraffic()
+	downSpeed, upSpeed, totalRx, totalTx := globalTrafficTracker.UpdateTraffic(rx, tx)
+
+	var tunnelCount, directCount, localCount int
+	for _, c := range conns {
+		switch c.Route {
+		case "tunnel":
+			tunnelCount++
+		case "direct":
+			directCount++
+		case "local":
+			localCount++
+		}
+	}
+
+	stats := TrafficStats{
+		DownloadSpeed: downSpeed,
+		UploadSpeed:   upSpeed,
+		TotalRx:       totalRx,
+		TotalTx:       totalTx,
+		TunnelActive:  tunnelActive,
+		TotalConns:    len(conns),
+		TunnelConns:   tunnelCount,
+		DirectConns:   directCount,
+		LocalConns:    localCount,
+	}
+
+	return &ConnectionsSnapshot{
+		Stats:       stats,
+		Connections: conns,
+	}, nil
+}
+
 // ═══════════════════════════════════════════════════
 // INTERNAL
 // ═══════════════════════════════════════════════════

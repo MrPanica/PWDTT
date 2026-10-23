@@ -38,6 +38,35 @@ export interface VKProfileInfo {
   token?: string;
 }
 
+export interface ConnectionInfo {
+  pid: number;
+  process: string;
+  protocol: string;
+  localAddr: string;
+  remoteAddr: string;
+  remoteHost?: string;
+  state: string;
+  route: string;
+  routeReason: string;
+}
+
+export interface TrafficStats {
+  downloadSpeed: number;
+  uploadSpeed: number;
+  totalRx: number;
+  totalTx: number;
+  tunnelActive: boolean;
+  totalConns: number;
+  tunnelConns: number;
+  directConns: number;
+  localConns: number;
+}
+
+export interface ConnectionsSnapshot {
+  stats: TrafficStats;
+  connections: ConnectionInfo[];
+}
+
 export type TunnelState = 'idle' | 'connecting' | 'connected' | 'disconnecting';
 
 export const DEFAULT_SETTINGS: AppSettings = {
