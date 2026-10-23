@@ -38,6 +38,10 @@ export function GetProfile(arg1) {
   return window['go']['backend']['App']['GetProfile'](arg1);
 }
 
+export function GetSettings() {
+  return window['go']['backend']['App']['GetSettings']();
+}
+
 export function GetVersion() {
   return window['go']['backend']['App']['GetVersion']();
 }
@@ -54,28 +58,20 @@ export function SaveProfile(arg1, arg2) {
   return window['go']['backend']['App']['SaveProfile'](arg1, arg2);
 }
 
-export function SetAutoStart(arg1) {
-  return window['go']['backend']['App']['SetAutoStart'](arg1);
-}
-
-export function SetObfsAccepted(arg1) {
-  return window['go']['backend']['App']['SetObfsAccepted'](arg1);
-}
-
-export function SetObfsMode(arg1) {
-  return window['go']['backend']['App']['SetObfsMode'](arg1);
-}
-
-export function GetSettings() {
-  return window['go']['backend']['App']['GetSettings']();
-}
-
 export function SaveSettings(arg1) {
   return window['go']['backend']['App']['SaveSettings'](arg1);
 }
 
-export function SetTurnTCP(arg1) {
-  return window['go']['backend']['App']['SetTurnTCP'](arg1);
+export function SetAutoReconnect(arg1) {
+  return window['go']['backend']['App']['SetAutoReconnect'](arg1);
+}
+
+export function SetAutoStart(arg1) {
+  return window['go']['backend']['App']['SetAutoStart'](arg1);
+}
+
+export function SetBlockIPv6(arg1) {
+  return window['go']['backend']['App']['SetBlockIPv6'](arg1);
 }
 
 export function SetCustomExcludes(arg1) {
@@ -86,12 +82,16 @@ export function SetDNS(arg1) {
   return window['go']['backend']['App']['SetDNS'](arg1);
 }
 
-export function SetAutoReconnect(arg1) {
-  return window['go']['backend']['App']['SetAutoReconnect'](arg1);
+export function SetObfsAccepted(arg1) {
+  return window['go']['backend']['App']['SetObfsAccepted'](arg1);
 }
 
-export function SetBlockIPv6(arg1) {
-  return window['go']['backend']['App']['SetBlockIPv6'](arg1);
+export function SetObfsMode(arg1) {
+  return window['go']['backend']['App']['SetObfsMode'](arg1);
+}
+
+export function SetTurnTCP(arg1) {
+  return window['go']['backend']['App']['SetTurnTCP'](arg1);
 }
 
 export function Shutdown(arg1) {

@@ -9,11 +9,11 @@ export namespace backend {
 	    dns?: string[];
 	    autoReconnect: boolean;
 	    blockIPv6: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.autoStart = source["autoStart"];

@@ -21,6 +21,8 @@ export function GetObfsMode():Promise<string>;
 
 export function GetProfile(arg1:string):Promise<backend.ProfileData>;
 
+export function GetSettings():Promise<backend.AppSettings>;
+
 export function GetVersion():Promise<string>;
 
 export function IsRunning():Promise<boolean>;
@@ -29,25 +31,23 @@ export function ListProfiles():Promise<Record<string, backend.ProfileData>>;
 
 export function SaveProfile(arg1:string,arg2:backend.ProfileData):Promise<void>;
 
-export function SetAutoStart(arg1:boolean):Promise<void>;
-
-export function SetObfsAccepted(arg1:boolean):Promise<void>;
-
-export function SetObfsMode(arg1:string):Promise<void>;
-
-export function GetSettings():Promise<backend.AppSettings>;
-
 export function SaveSettings(arg1:backend.AppSettings):Promise<void>;
 
-export function SetTurnTCP(arg1:boolean):Promise<void>;
+export function SetAutoReconnect(arg1:boolean):Promise<void>;
+
+export function SetAutoStart(arg1:boolean):Promise<void>;
+
+export function SetBlockIPv6(arg1:boolean):Promise<void>;
 
 export function SetCustomExcludes(arg1:Array<string>):Promise<void>;
 
 export function SetDNS(arg1:Array<string>):Promise<void>;
 
-export function SetAutoReconnect(arg1:boolean):Promise<void>;
+export function SetObfsAccepted(arg1:boolean):Promise<void>;
 
-export function SetBlockIPv6(arg1:boolean):Promise<void>;
+export function SetObfsMode(arg1:string):Promise<void>;
+
+export function SetTurnTCP(arg1:boolean):Promise<void>;
 
 export function Shutdown(arg1:context.Context):Promise<void>;
 
