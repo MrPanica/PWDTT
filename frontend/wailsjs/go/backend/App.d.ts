@@ -3,6 +3,8 @@
 import {backend} from '../models';
 import {context} from '../models';
 
+export function AutoApplyVKCalls(arg1:string):Promise<Array<string>>;
+
 export function CheckUpdate():Promise<backend.UpdateInfo>;
 
 export function Connect(arg1:backend.ConnectParams):Promise<void>;
@@ -13,7 +15,11 @@ export function Disconnect():Promise<void>;
 
 export function GenerateReport(arg1:Array<backend.LogEntry>):Promise<string>;
 
+export function GenerateVKCalls(arg1:number):Promise<Array<string>>;
+
 export function GetAutoStart():Promise<boolean>;
+
+export function GetDefaultDirectDomains():Promise<Array<string>>;
 
 export function GetObfsAccepted():Promise<boolean>;
 
@@ -23,11 +29,19 @@ export function GetProfile(arg1:string):Promise<backend.ProfileData>;
 
 export function GetSettings():Promise<backend.AppSettings>;
 
+export function GetVKAuthURL():Promise<string>;
+
+export function GetVKStatus():Promise<backend.VKProfileInfo>;
+
 export function GetVersion():Promise<string>;
 
 export function IsRunning():Promise<boolean>;
 
 export function ListProfiles():Promise<Record<string, backend.ProfileData>>;
+
+export function LoginVK(arg1:string):Promise<backend.VKProfileInfo>;
+
+export function LogoutVK():Promise<void>;
 
 export function SaveProfile(arg1:string,arg2:backend.ProfileData):Promise<void>;
 
@@ -45,11 +59,17 @@ export function SetCustomExcludes(arg1:Array<string>):Promise<void>;
 
 export function SetDNS(arg1:Array<string>):Promise<void>;
 
+export function SetDirectDomains(arg1:Array<string>):Promise<void>;
+
+export function SetDirectRuSuffix(arg1:boolean):Promise<void>;
+
 export function SetObfsAccepted(arg1:boolean):Promise<void>;
 
 export function SetObfsMode(arg1:string):Promise<void>;
 
 export function SetProxyPort(arg1:number):Promise<void>;
+
+export function SetRoutingMode(arg1:string):Promise<void>;
 
 export function SetTunnelMode(arg1:string):Promise<void>;
 

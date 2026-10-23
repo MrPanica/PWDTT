@@ -2,6 +2,8 @@ package backend
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -184,6 +186,122 @@ func (a *App) SetBypassRuSites(v bool) error {
 	settings := a.store.LoadSettings()
 	settings.BypassRuSites = v
 	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetRoutingMode(mode string) error {
+	settings := a.store.LoadSettings()
+	settings.RoutingMode = mode
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetDirectDomains(domains []string) error {
+	settings := a.store.LoadSettings()
+	settings.DirectDomains = domains
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) SetDirectRuSuffix(v bool) error {
+	settings := a.store.LoadSettings()
+	settings.DirectRuSuffix = v
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) GetDefaultDirectDomains() []string {
+	return defaultDirectDomains
+}
+
+func (a *App) GetVKAuthURL() string {
+	return GetVKAuthURL()
+}
+
+func (a *App) LoginVK(tokenOrURL string) (*VKProfileInfo, error) {
+	token := ExtractVKToken(tokenOrURL)
+	if token == "" {
+		return nil, fmt.Errorf("токен не найден")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	uid, name, err := FetchVKUserProfile(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+
+	settings := a.store.LoadSettings()
+	settings.VKToken = token
+	settings.VKUserID = uid
+	settings.VKUserName = name
+	if err := a.store.SaveSettings(settings); err != nil {
+		return nil, fmt.Errorf("сохранение настроек: %w", err)
+	}
+
+	return &VKProfileInfo{
+		Authorized: true,
+		UserID:     uid,
+		UserName:   name,
+		Token:      token,
+	}, nil
+}
+
+func (a *App) GetVKStatus() *VKProfileInfo {
+	settings := a.store.LoadSettings()
+	if settings.VKToken == "" {
+		return &VKProfileInfo{Authorized: false}
+	}
+	return &VKProfileInfo{
+		Authorized: true,
+		UserID:     settings.VKUserID,
+		UserName:   settings.VKUserName,
+		Token:      settings.VKToken,
+	}
+}
+
+func (a *App) LogoutVK() error {
+	settings := a.store.LoadSettings()
+	settings.VKToken = ""
+	settings.VKUserID = 0
+	settings.VKUserName = ""
+	return a.store.SaveSettings(settings)
+}
+
+func (a *App) GenerateVKCalls(count int) ([]string, error) {
+	if count <= 0 || count > 8 {
+		count = 4
+	}
+	settings := a.store.LoadSettings()
+	if settings.VKToken == "" {
+		return nil, fmt.Errorf("сначала выполните вход через ВКонтакте")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	var hashes []string
+	for i := 0; i < count; i++ {
+		hash, err := CreateSingleVKCall(ctx, settings.VKToken)
+		if err != nil {
+			return hashes, fmt.Errorf("ошибка создания звонка #%d: %w", i+1, err)
+		}
+		hashes = append(hashes, hash)
+		time.Sleep(300 * time.Millisecond)
+	}
+
+	return hashes, nil
+}
+
+func (a *App) AutoApplyVKCalls(serverName string) ([]string, error) {
+	hashes, err := a.GenerateVKCalls(4)
+	if err != nil && len(hashes) == 0 {
+		return nil, err
+	}
+	if serverName != "" {
+		prof, err := a.store.LoadProfile(serverName)
+		if err == nil && prof != nil {
+			prof.Hashes = hashes
+			_ = a.store.SaveProfile(serverName, *prof)
+		}
+	}
+	return hashes, nil
 }
 
 func (a *App) CheckUpdate() *UpdateInfo {

@@ -12,6 +12,12 @@ export namespace backend {
 	    tunnelMode?: string;
 	    proxyPort?: number;
 	    bypassRuSites?: boolean;
+	    routingMode?: string;
+	    directDomains?: string[];
+	    directRuSuffix: boolean;
+	    vkToken?: string;
+	    vkUserId?: number;
+	    vkUserName?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -30,6 +36,12 @@ export namespace backend {
 	        this.tunnelMode = source["tunnelMode"];
 	        this.proxyPort = source["proxyPort"];
 	        this.bypassRuSites = source["bypassRuSites"];
+	        this.routingMode = source["routingMode"];
+	        this.directDomains = source["directDomains"];
+	        this.directRuSuffix = source["directRuSuffix"];
+	        this.vkToken = source["vkToken"];
+	        this.vkUserId = source["vkUserId"];
+	        this.vkUserName = source["vkUserName"];
 	    }
 	}
 	export class ConnectParams {
@@ -122,6 +134,24 @@ export namespace backend {
 	        this.version = source["version"];
 	        this.url = source["url"];
 	        this.body = source["body"];
+	    }
+	}
+	export class VKProfileInfo {
+	    authorized: boolean;
+	    userId?: number;
+	    userName?: string;
+	    token?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new VKProfileInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.authorized = source["authorized"];
+	        this.userId = source["userId"];
+	        this.userName = source["userName"];
+	        this.token = source["token"];
 	    }
 	}
 

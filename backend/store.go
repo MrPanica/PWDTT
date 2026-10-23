@@ -40,6 +40,16 @@ func NewStore() *Store {
 // SETTINGS — настройки приложения
 // ═══════════════════════════════════════════════════
 
+var defaultDirectDomains = []string{
+	"yandex.ru", "*.yandex.ru", "ya.ru",
+	"vk.com", "*.vk.com", "vk.ru", "*.vk.ru",
+	"mail.ru", "*.mail.ru", "ok.ru", "*.ok.ru",
+	"gosuslugi.ru", "*.gosuslugi.ru",
+	"sberbank.ru", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "vtb.ru",
+	"ozon.ru", "*.ozon.ru", "wildberries.ru", "*.wildberries.ru", "avito.ru",
+	"rutube.ru", "*.rutube.ru", "kinopoisk.ru", "2gis.ru", "hh.ru", "selectel.ru",
+}
+
 // LoadSettings загружает настройки из config.json.
 // Если файла нет — возвращает дефолтные настройки.
 // Если obfsAccepted = false — obfsMode принудительно 'audio'.
@@ -55,6 +65,9 @@ func (s *Store) LoadSettings() AppSettings {
 		TunnelMode:     "tun",
 		ProxyPort:      10808,
 		BypassRuSites:  true,
+		RoutingMode:    "rule",
+		DirectRuSuffix: true,
+		DirectDomains:  defaultDirectDomains,
 	}
 	data, err := os.ReadFile(filepath.Join(s.baseDir, "config.json"))
 	if err != nil {
@@ -75,6 +88,13 @@ func (s *Store) LoadSettings() AppSettings {
 	}
 	if settings.ProxyPort == 0 {
 		settings.ProxyPort = 10808
+	}
+	if settings.RoutingMode == "" {
+		settings.RoutingMode = "rule"
+	}
+	if len(settings.DirectDomains) == 0 {
+		settings.DirectDomains = defaultDirectDomains
+		settings.DirectRuSuffix = true
 	}
 	return settings
 }

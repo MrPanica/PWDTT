@@ -2,6 +2,7 @@ package backend
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -61,6 +63,9 @@ type WGOptions struct {
 	TunnelMode     string
 	ProxyPort      int
 	BypassRuSites  bool
+	RoutingMode    string
+	DirectDomains  []string
+	DirectRuSuffix bool
 }
 
 type wgLogFunc func(msg string)
@@ -434,6 +439,12 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 		if opts.BypassRuSites {
 			excludes = append(excludes, ruWhitelistCIDRs...)
 		}
+		if opts.RoutingMode != "global" && len(opts.DirectDomains) > 0 {
+			resolvedIPs := resolveDirectDomains(opts.DirectDomains)
+			for _, ip := range resolvedIPs {
+				excludes = append(excludes, ip+"/32")
+			}
+		}
 		for _, cidr := range opts.CustomExcludes {
 			if c := strings.TrimSpace(cidr); c != "" {
 				excludes = append(excludes, c)
@@ -574,7 +585,7 @@ func (w *WG) applyProxyLocked(conf string, opts WGOptions, logf wgLogFunc) error
 	if port <= 0 {
 		port = 10808
 	}
-	proxy, err := startProxyServer(tnet, port, logf)
+	proxy, err := startProxyServer(tnet, opts, logf)
 	if err != nil {
 		return fmt.Errorf("start proxy: %w", err)
 	}
@@ -582,6 +593,49 @@ func (w *WG) applyProxyLocked(conf string, opts WGOptions, logf wgLogFunc) error
 	logf(fmt.Sprintf("Прокси активен: SOCKS5 / HTTP прокси на %s", proxy.Addr()))
 	logf("Режим Прокси: системные сетевые маршруты и адаптеры Windows не затронуты")
 	return nil
+}
+
+func resolveDirectDomains(domains []string) []string {
+	var mu sync.Mutex
+	ipSet := make(map[string]struct{})
+	var wg sync.WaitGroup
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	resolver := &net.Resolver{}
+
+	for _, d := range domains {
+		domain := strings.TrimSpace(d)
+		if strings.HasPrefix(domain, "*.") {
+			domain = domain[2:]
+		}
+		if domain == "" || strings.HasPrefix(domain, ".") {
+			continue
+		}
+
+		wg.Add(1)
+		go func(name string) {
+			defer wg.Done()
+			ips, err := resolver.LookupIP(ctx, "ip4", name)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			for _, ip := range ips {
+				ipSet[ip.String()] = struct{}{}
+			}
+			mu.Unlock()
+		}(domain)
+	}
+
+	wg.Wait()
+
+	result := make([]string, 0, len(ipSet))
+	for ip := range ipSet {
+		result = append(result, ip)
+	}
+	return result
 }
 
 func extractWintun() error {

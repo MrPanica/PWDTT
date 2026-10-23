@@ -39,4 +39,10 @@ type AppSettings struct {
 	TunnelMode     string   `json:"tunnelMode,omitempty"`     // "tun" (по умолчанию) или "proxy" (SOCKS5)
 	ProxyPort      int      `json:"proxyPort,omitempty"`      // порт SOCKS5 прокси (по умолчанию 10808)
 	BypassRuSites  bool     `json:"bypassRuSites,omitempty"`  // прямой доступ к сайтам РФ/Белого списка по чистому IP
+	RoutingMode    string   `json:"routingMode,omitempty"`    // "rule" (по правилам) или "global" (все в VPN)
+	DirectDomains  []string `json:"directDomains,omitempty"`  // домены для прямого доступа мимо VPN (*.ru, yandex.ru и т.д.)
+	DirectRuSuffix bool     `json:"directRuSuffix"`           // автоматически пускать *.ru, *.рф, *.su напрямую
+	VKToken        string   `json:"vkToken,omitempty"`        // сохранённый токен VK для автогенерации звонков
+	VKUserID       int64    `json:"vkUserId,omitempty"`       // ID пользователя VK
+	VKUserName     string   `json:"vkUserName,omitempty"`     // имя пользователя VK
 }

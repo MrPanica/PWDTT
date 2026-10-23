@@ -16,37 +16,48 @@ import (
 )
 
 // ProxyServer — легковесный локальный SOCKS5 & HTTP CONNECT прокси сервер,
-// перенаправляющий соединения через WireGuard Netstack без создания TUN интерфейса.
+// поддерживающий раздельное туннелирование (Split Tunneling) по доменам и правилам.
 type ProxyServer struct {
-	listener net.Listener
-	tnet     *netstack.Net
-	logf     wgLogFunc
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
+	listener       net.Listener
+	tnet           *netstack.Net
+	logf           wgLogFunc
+	ctx            context.Context
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
+	routingMode    string
+	directDomains  []string
+	directRuSuffix bool
 }
 
-func startProxyServer(tnet *netstack.Net, port int, logf wgLogFunc) (*ProxyServer, error) {
+func startProxyServer(tnet *netstack.Net, opts WGOptions, logf wgLogFunc) (*ProxyServer, error) {
+	port := opts.ProxyPort
 	if port <= 0 || port > 65535 {
 		port = 10808
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		// Fallback на свободный порт если дефолтный занят
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			return nil, fmt.Errorf("proxy listen: %w", err)
 		}
 	}
 
+	mode := opts.RoutingMode
+	if mode == "" {
+		mode = "rule"
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	ps := &ProxyServer{
-		listener: ln,
-		tnet:     tnet,
-		logf:     logf,
-		ctx:      ctx,
-		cancel:   cancel,
+		listener:       ln,
+		tnet:           tnet,
+		logf:           logf,
+		ctx:            ctx,
+		cancel:         cancel,
+		routingMode:    mode,
+		directDomains:  opts.DirectDomains,
+		directRuSuffix: opts.DirectRuSuffix,
 	}
 
 	ps.wg.Add(1)
@@ -68,6 +79,48 @@ func (ps *ProxyServer) Close() error {
 	}
 	ps.wg.Wait()
 	return nil
+}
+
+func (ps *ProxyServer) shouldBypass(host string) bool {
+	if ps.routingMode == "global" {
+		return false
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
+	// Если включён обход суффиксов .ru, .рф, .su
+	if ps.directRuSuffix {
+		if strings.HasSuffix(host, ".ru") || strings.HasSuffix(host, ".xn--p1ai") || strings.HasSuffix(host, ".su") {
+			return true
+		}
+	}
+	for _, rule := range ps.directDomains {
+		r := strings.ToLower(strings.TrimSpace(rule))
+		if r == "" {
+			continue
+		}
+		if host == r {
+			return true
+		}
+		if strings.HasPrefix(r, "*.") {
+			suffix := r[1:] // .domain.com
+			if strings.HasSuffix(host, suffix) || host == r[2:] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (ps *ProxyServer) dialTarget(target, host string) (net.Conn, error) {
+	if ps.shouldBypass(host) {
+		// Прямое соединение через провайдера без VPN
+		d := net.Dialer{Timeout: 10 * time.Second}
+		return d.DialContext(ps.ctx, "tcp", target)
+	}
+
+	// Соединение через WireGuard туннель
+	dialCtx, cancel := context.WithTimeout(ps.ctx, 15*time.Second)
+	defer cancel()
+	return ps.tnet.DialContext(dialCtx, "tcp", target)
 }
 
 func (ps *ProxyServer) serve() {
@@ -103,7 +156,7 @@ func (ps *ProxyServer) handleConn(client net.Conn) {
 
 // SOCKS5 (RFC 1928)
 func (ps *ProxyServer) handleSocks5(client net.Conn, r *bufio.Reader) {
-	// 1. Handshake: VER (1), NMETHODS (1), METHODS (N)
+	// 1. Handshake
 	ver, err := r.ReadByte()
 	if err != nil || ver != 0x05 {
 		return
@@ -117,18 +170,17 @@ func (ps *ProxyServer) handleSocks5(client net.Conn, r *bufio.Reader) {
 		return
 	}
 
-	// Отвечаем 0x05 (SOCKS5), 0x00 (NO AUTH)
 	if _, err := client.Write([]byte{0x05, 0x00}); err != nil {
 		return
 	}
 
-	// 2. Request: VER (1), CMD (1), RSV (1), ATYP (1), DST.ADDR, DST.PORT (2)
+	// 2. Request
 	header := make([]byte, 4)
 	if _, err := io.ReadFull(r, header); err != nil {
 		return
 	}
 	if header[0] != 0x05 || header[1] != 0x01 { // CMD != CONNECT
-		_, _ = client.Write([]byte{0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0}) // Command not supported
+		_, _ = client.Write([]byte{0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		return
 	}
 
@@ -157,7 +209,7 @@ func (ps *ProxyServer) handleSocks5(client net.Conn, r *bufio.Reader) {
 		}
 		host = net.IP(ip).String()
 	default:
-		_, _ = client.Write([]byte{0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0}) // Address type not supported
+		_, _ = client.Write([]byte{0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		return
 	}
 
@@ -168,18 +220,13 @@ func (ps *ProxyServer) handleSocks5(client net.Conn, r *bufio.Reader) {
 	port := binary.BigEndian.Uint16(portBytes[:])
 	target := net.JoinHostPort(host, strconv.Itoa(int(port)))
 
-	// Dialing through WireGuard Netstack
-	dialCtx, cancel := context.WithTimeout(ps.ctx, 15*time.Second)
-	defer cancel()
-
-	targetConn, err := ps.tnet.DialContext(dialCtx, "tcp", target)
+	targetConn, err := ps.dialTarget(target, host)
 	if err != nil {
-		_, _ = client.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0}) // Connection refused
+		_, _ = client.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	defer targetConn.Close()
 
-	// Reply Success: 0x05, 0x00, 0x00, 0x01 (IPv4 0.0.0.0:0)
 	if _, err := client.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}
@@ -199,7 +246,6 @@ func (ps *ProxyServer) handleHTTP(client net.Conn, r *bufio.Reader) {
 	}
 	method, target := parts[0], parts[1]
 
-	// Читаем заголовки до пустой строки
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil || line == "\r\n" || line == "\n" {
@@ -212,10 +258,12 @@ func (ps *ProxyServer) handleHTTP(client net.Conn, r *bufio.Reader) {
 		return
 	}
 
-	dialCtx, cancel := context.WithTimeout(ps.ctx, 15*time.Second)
-	defer cancel()
+	host, _, err := net.SplitHostPort(target)
+	if err != nil {
+		host = target
+	}
 
-	targetConn, err := ps.tnet.DialContext(dialCtx, "tcp", target)
+	targetConn, err := ps.dialTarget(target, host)
 	if err != nil {
 		_, _ = client.Write([]byte("HTTP/1.1 502 Bad Gateway\r\n\r\n"))
 		return

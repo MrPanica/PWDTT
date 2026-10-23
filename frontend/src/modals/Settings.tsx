@@ -18,7 +18,15 @@ import {
   SetTurnTCP,
   SetTunnelMode,
   SetProxyPort,
-  SetBypassRuSites
+  SetBypassRuSites,
+  GetVKAuthURL,
+  LoginVK,
+  GetVKStatus,
+  LogoutVK,
+  SetRoutingMode,
+  SetDirectDomains,
+  SetDirectRuSuffix,
+  GetDefaultDirectDomains
 } from '../../wailsjs/go/backend/App';
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { logStore } from '../lib/stores/logStore';
@@ -35,6 +43,9 @@ export default function Settings({ onClose }: Props) {
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showObfsModal, setShowObfsModal] = useState(false);
   const [pendingObfsMode, setPendingObfsMode] = useState<'audio' | 'video'>('audio');
+  const [vkInput, setVkInput] = useState('');
+  const [vkLoading, setVkLoading] = useState(false);
+  const [vkStatus, setVkStatus] = useState<{ authorized: boolean; userName?: string; userId?: number }>({ authorized: false });
 
   const update = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     setSettings(s => {
@@ -66,12 +77,21 @@ export default function Settings({ onClose }: Props) {
             tunnelMode: (s.tunnelMode as 'tun' | 'proxy') ?? prev.tunnelMode,
             proxyPort: s.proxyPort ?? prev.proxyPort,
             bypassRuSites: s.bypassRuSites ?? prev.bypassRuSites,
+            routingMode: (s.routingMode as 'rule' | 'global') ?? prev.routingMode,
+            directDomains: s.directDomains ?? prev.directDomains,
+            directRuSuffix: s.directRuSuffix ?? prev.directRuSuffix,
+            vkToken: s.vkToken ?? prev.vkToken,
+            vkUserId: s.vkUserId ?? prev.vkUserId,
+            vkUserName: s.vkUserName ?? prev.vkUserName,
           };
           settingsStore.save(next);
           return next;
         });
       }
     }).catch(() => { toastStore.show('Не удалось загрузить настройки', 3000); });
+    GetVKStatus().then(st => {
+      if (st) setVkStatus(st);
+    }).catch(() => {});
     GetObfsAccepted().then(v => {
       update('obfsAccepted', v);
     }).catch(() => {});
@@ -124,6 +144,48 @@ export default function Settings({ onClose }: Props) {
       setShowObfsModal(false);
     } catch (e) {
       toastStore.show('Не удалось сохранить настройки', 3000);
+    }
+  };
+
+  const handleOpenVKAuth = async () => {
+    try {
+      const url = await GetVKAuthURL();
+      await BrowserOpenURL(url);
+      toastStore.show('Авторизуйтесь в браузере и вставьте ссылку сюда', 5000);
+    } catch (e) {
+      toastStore.show('Не удалось открыть ссылку авторизации', 3000);
+    }
+  };
+
+  const handleConfirmVKLogin = async () => {
+    if (!vkInput.trim()) return;
+    setVkLoading(true);
+    try {
+      const res = await LoginVK(vkInput.trim());
+      setVkStatus(res);
+      setVkInput('');
+      toastStore.show(`Вход выполнен: ${res.userName || 'OK'}`, 3000);
+    } catch (e: any) {
+      toastStore.show(`Ошибка входа: ${e?.message || e}`, 4000);
+    } finally {
+      setVkLoading(false);
+    }
+  };
+
+  const handleVKLogout = async () => {
+    await LogoutVK();
+    setVkStatus({ authorized: false });
+    toastStore.show('Вы вышли из ВКонтакте');
+  };
+
+  const handleResetDirectDomains = async () => {
+    try {
+      const defs = await GetDefaultDirectDomains();
+      update('directDomains', defs);
+      SetDirectDomains(defs);
+      toastStore.show('Домены сброшены к рекомендуемым');
+    } catch (e) {
+      toastStore.show('Ошибка сброса доменов');
     }
   };
 
@@ -258,6 +320,88 @@ export default function Settings({ onClose }: Props) {
                 const parts = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
                 update('customExcludes', parts);
                 SetCustomExcludes(parts);
+              }}
+            />
+          </div>
+
+          <div className="st-col" style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '12px', background: 'rgba(255,255,255,0.02)' }}>
+            <div className="st-col-header" style={{ marginBottom: '8px' }}>
+              <span style={{ fontWeight: 600 }}>ВКонтакте (Авто-звонки)</span>
+              {vkStatus.authorized ? (
+                <span style={{ color: '#4ade80', fontSize: '13px' }}>● {vkStatus.userName || 'Вход выполнен'}</span>
+              ) : (
+                <span style={{ color: 'var(--text-4)', fontSize: '12px' }}>Не авторизован</span>
+              )}
+            </div>
+
+            {!vkStatus.authorized ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <button type="button" className="st-action" style={{ width: '100%', justifyContent: 'center' }} onClick={handleOpenVKAuth}>
+                  Войти через ВКонтакте в браузере
+                </button>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    type="text"
+                    className="st-input"
+                    placeholder="Вставьте ссылку из браузера или токен"
+                    value={vkInput}
+                    onChange={e => setVkInput(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                  <button type="button" className="st-seg-btn st-seg-btn--active" onClick={handleConfirmVKLogin} disabled={vkLoading}>
+                    {vkLoading ? '...' : 'OK'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="st-subtext">Звонки создаются автоматически</span>
+                <button type="button" className="st-seg-btn" onClick={handleVKLogout}>
+                  Выйти из VK
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="st-row">
+            <span>Режим правил</span>
+            <div className="st-segment">
+              <button type="button" className={`st-seg-btn${settings.routingMode !== 'global' ? ' st-seg-btn--active' : ''}`} onClick={() => {
+                update('routingMode', 'rule');
+                SetRoutingMode('rule');
+              }}>По правилам (Smart)</button>
+              <button type="button" className={`st-seg-btn${settings.routingMode === 'global' ? ' st-seg-btn--active' : ''}`} onClick={() => {
+                update('routingMode', 'global');
+                SetRoutingMode('global');
+              }}>Глобальный</button>
+            </div>
+          </div>
+
+          <div className="st-row">
+            <span>Все домены *.ru, *.рф напрямую <span className="st-subtext">мимо VPN</span></span>
+            <button type="button" className={`st-toggle st-toggle--${settings.directRuSuffix !== false ? 'on' : 'off'}`} onClick={() => {
+              const next = settings.directRuSuffix === false;
+              update('directRuSuffix', next);
+              SetDirectRuSuffix(next);
+            }} />
+          </div>
+
+          <div className="st-col">
+            <div className="st-col-header" style={{ justifyContent: 'space-between' }}>
+              <span>Прямые домены (Bypass / Direct) <span className="st-subtext">построчно</span></span>
+              <button type="button" style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '12px' }} onClick={handleResetDirectDomains}>
+                Сбросить к рекомендуемым
+              </button>
+            </div>
+            <textarea
+              className="st-textarea"
+              rows={4}
+              value={(settings.directDomains || []).join('\n')}
+              placeholder="yandex.ru&#10;*.vk.com&#10;gosuslugi.ru&#10;sberbank.ru"
+              onChange={e => {
+                const parts = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
+                update('directDomains', parts);
+                SetDirectDomains(parts);
               }}
             />
           </div>

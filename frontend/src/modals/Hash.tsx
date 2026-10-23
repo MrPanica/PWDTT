@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { IconHash, IconX } from '@tabler/icons-react';
+import { IconHash, IconX, IconSparkles } from '@tabler/icons-react';
+import { GenerateVKCalls, GetVKStatus } from '../../wailsjs/go/backend/App';
 import { toastStore } from '../lib/stores/toastStore';
 
 const normalize = (v: string) => {
@@ -16,6 +17,34 @@ interface Props {
 
 export default function Hash({ hashes, onClose, onSave }: Props) {
   const [values, setValues] = useState<[string, string, string, string]>([...hashes] as [string, string, string, string]);
+  const [generating, setGenerating] = useState(false);
+
+  const handleAutoGenerate = async () => {
+    setGenerating(true);
+    try {
+      const status = await GetVKStatus();
+      if (!status?.authorized) {
+        toastStore.show('Сначала выполните вход через VK в Настройках ⚙', 4000);
+        return;
+      }
+      toastStore.show('Создаём звонки в VK...', 2500);
+      const newHashes = await GenerateVKCalls(4);
+      if (newHashes && newHashes.length > 0) {
+        const h4: [string, string, string, string] = [
+          newHashes[0] || '',
+          newHashes[1] || '',
+          newHashes[2] || '',
+          newHashes[3] || ''
+        ];
+        setValues(h4);
+        toastStore.show(`Создано ${newHashes.length} звонков!`, 3000);
+      }
+    } catch (e: any) {
+      toastStore.show(`Ошибка создания: ${e?.message || e}`, 4000);
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const set = (i: number, v: string) => {
     const next = [...values] as [string, string, string, string];
@@ -56,6 +85,10 @@ export default function Hash({ hashes, onClose, onSave }: Props) {
           {values.map((v, i) => (
             <input key={['hash-a', 'hash-b', 'hash-c', 'hash-d'][i]} className="hash-input" placeholder={`Hash - ${i + 1}`} value={v} onChange={e => set(i, e.target.value)} />
           ))}
+          <button type="button" className="hash-btn" style={{ background: '#2563eb', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} onClick={handleAutoGenerate} disabled={generating}>
+            <IconSparkles size={16} />
+            {generating ? 'Создание звонков в VK...' : 'Сгенерировать 4 звонка через VK'}
+          </button>
           <button type="button" className="hash-btn" onClick={save}>Сохранить</button>
         </div>
       </div>
