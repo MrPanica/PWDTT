@@ -21,8 +21,8 @@ type VKProfileInfo struct {
 
 // GetVKAuthURL возвращает ссылку для официальной авторизации ВКонтакте через браузер.
 func GetVKAuthURL() string {
-	// Client ID: 6121396 (VK Admin), scope: messages,offline,calls,groups
-	return "https://oauth.vk.com/authorize?client_id=6121396&display=page&redirect_uri=https://oauth.vk.com/blank.html&scope=messages,offline,calls&response_type=token&v=5.199"
+	// Client ID: 2685278 (Kate Mobile) — стабильный клиент с разрешениями messages, offline
+	return "https://oauth.vk.com/authorize?client_id=2685278&display=page&redirect_uri=https://oauth.vk.com/blank.html&scope=messages,offline&response_type=token&v=5.199"
 }
 
 // ExtractVKToken извлекает access_token из произвольной строки:
@@ -184,6 +184,7 @@ func extractHashFromJoinLink(link string) string {
 	if idx := strings.Index(link, "/call/join/"); idx != -1 {
 		hash := link[idx+len("/call/join/"):]
 		hash = strings.Split(hash, "?")[0]
+		hash = strings.Split(hash, "#")[0]
 		return strings.Trim(hash, "/")
 	}
 	return link
