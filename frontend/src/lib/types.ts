@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   obfsMode: 'audio',
   obfsAccepted: false,
   turnTcp: false,
-  customExcludes: ['198.51.100.0/24'],
+  customExcludes: [],
   dns: ['77.88.8.8', '1.1.1.1'],
   autoReconnect: true,
   blockIPv6: true,

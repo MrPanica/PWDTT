@@ -139,8 +139,8 @@ var ruWhitelistCIDRs = []string{
 	"109.207.0.0/19", "213.59.0.0/17", "188.254.0.0/17", "81.177.0.0/17", "95.173.128.0/18",
 	// Banks & Finance (Sber, Tinkoff, Alfa, VTB, NSPK/Mir)
 	"194.54.14.0/24", "194.54.64.0/19", "91.194.226.0/23", "91.194.228.0/22", "193.107.244.0/22",
-	// Major RU Infrastructure & Retail (Ozon, Wildberries, Avito, RuTube, Selectel)
-	"198.51.100.0/24", "185.89.12.0/22", "185.89.14.0/23", "195.208.0.0/17", "185.165.120.0/22",
+	// Major RU Infrastructure & Retail (Ozon, Wildberries, Avito, RuTube)
+	"185.89.12.0/22", "185.89.14.0/23", "195.208.0.0/17", "185.165.120.0/22",
 }
 
 func parseWGConfig(conf string) (addr, mtu string, allowedIPs []string, wgConf string) {

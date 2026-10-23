@@ -58,7 +58,7 @@ func (s *Store) LoadSettings() AppSettings {
 		AutoStart:      true,
 		ObfsMode:       "audio",
 		ObfsAccepted:   false,
-		CustomExcludes: []string{"198.51.100.0/24"},
+		CustomExcludes: []string{},
 		DNS:            []string{"77.88.8.8", "1.1.1.1"},
 		AutoReconnect:  true,
 		BlockIPv6:      true,
