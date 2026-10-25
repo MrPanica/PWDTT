@@ -48,7 +48,6 @@ var defaultDirectDomains = []string{
 	"sberbank.ru", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "vtb.ru",
 	"ozon.ru", "*.ozon.ru", "wildberries.ru", "*.wildberries.ru", "avito.ru",
 	"rutube.ru", "*.rutube.ru", "kinopoisk.ru", "2gis.ru", "hh.ru", "selectel.ru",
-	"example.com", "*.example.com", "node1.example.com", "node2.example.com", "panel.example.com",
 }
 
 // LoadSettings загружает настройки из config.json.
