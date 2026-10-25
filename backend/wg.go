@@ -96,6 +96,9 @@ func CleanupStaleExcludeRoutes(logf wgLogFunc) {
 	if runtime.GOOS == "darwin" {
 		cleanupStaleExcludeRoutesDarwin(logf)
 	}
+	if runtime.GOOS == "windows" {
+		cleanupStaleExcludeRoutesWindows(logf)
+	}
 }
 
 func (w *WG) Teardown() {
@@ -452,6 +455,7 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	}
 
 	// Exclude routes — VK IPs, TURN IPs, and user custom bypass CIDRs go via physical gateway
+	cleanupStaleExcludeRoutesWindows(logf)
 	var excludes []string
 	if gw != "" {
 		for _, ip := range turnIPs {
