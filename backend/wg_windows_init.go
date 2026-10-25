@@ -38,7 +38,7 @@ func getWindowsManualRoutes() []windowsManualRoute {
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
 		// Ожидаемый формат netsh: Publish Type Met Prefix Idx Gateway
-		// Пример: No Manual 1 198.51.100.213/32 7 192.0.2.1
+		// Пример: No Manual 1 198.51.100.1/32 7 192.0.2.1
 		if len(fields) >= 6 &&
 			strings.EqualFold(fields[0], "No") &&
 			strings.EqualFold(fields[1], "Manual") &&
