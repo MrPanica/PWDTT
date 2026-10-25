@@ -200,6 +200,10 @@ func GetSystemConnections(excludes []string, tunnelActive bool) ([]ConnectionInf
 					localPort := portFromUint32(r.LocalPort)
 
 					route, reason := DetermineRoute(remoteIP, excludes, tunnelActive)
+					if strings.HasPrefix(localIP, "10.66.") {
+						route = "tunnel"
+						reason = "Туннель VPN (pwdtt-wg)"
+					}
 
 					procName := procMap[r.OwningPid]
 					if procName == "" {
@@ -240,6 +244,10 @@ func GetSystemConnections(excludes []string, tunnelActive bool) ([]ConnectionInf
 					localPort := portFromUint32(r.LocalPort)
 
 					route, reason := DetermineRoute(remoteIP, excludes, tunnelActive)
+					if strings.HasPrefix(localIP, "10.66.") {
+						route = "tunnel"
+						reason = "Туннель VPN (pwdtt-wg)"
+					}
 
 					procName := procMap[r.OwningPid]
 					if procName == "" {
@@ -288,8 +296,8 @@ func GetSystemConnections(excludes []string, tunnelActive bool) ([]ConnectionInf
 						LocalAddr:   fmt.Sprintf("%s:%d", localIP, localPort),
 						RemoteAddr:  "*:*",
 						State:       "UDP",
-						Route:       "direct",
-						RouteReason: "Слушающий UDP",
+						Route:       "local",
+						RouteReason: "Слушающий сокет (UDP)",
 					})
 				}
 			}

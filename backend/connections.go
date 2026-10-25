@@ -185,6 +185,12 @@ var knownNetworks = []knownNetwork{
 	{"142.250.0.0/15", "Google / YouTube"},
 	{"172.217.0.0/16", "Google / YouTube"},
 	{"216.58.192.0/19", "Google / YouTube"},
+	{"74.125.0.0/16", "Google / YouTube"},
+	{"173.194.0.0/16", "Google / YouTube"},
+	{"209.85.128.0/17", "Google / YouTube"},
+	{"108.177.0.0/17", "Google / YouTube"},
+	{"37.18.0.0/16", "Google Video CDN / YouTube"},
+	{"8.6.112.0/24", "Google"},
 }
 
 // IdentifyKnownHost определяет имя известного сервиса по IP-адресу.
