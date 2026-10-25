@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"net"
 	"strings"
 	"sync"
@@ -193,7 +194,28 @@ var knownNetworks = []knownNetwork{
 	{"8.6.112.0/24", "Google"},
 }
 
-// IdentifyKnownHost определяет имя известного сервиса по IP-адресу.
+var (
+	dnsCacheMu     sync.RWMutex
+	dnsCache       = make(map[string]string)
+	lastDNSPoll    time.Time
+	pendingLookups sync.Map
+)
+
+// PopulateDNSCache добавляет соответствия IP -> Domain в кэш.
+func PopulateDNSCache(mappings map[string]string) {
+	if len(mappings) == 0 {
+		return
+	}
+	dnsCacheMu.Lock()
+	for ip, host := range mappings {
+		if ip != "" && host != "" {
+			dnsCache[ip] = host
+		}
+	}
+	dnsCacheMu.Unlock()
+}
+
+// IdentifyKnownHost определяет имя известного сервиса или домен по IP-адресу.
 func IdentifyKnownHost(remoteIPStr string) string {
 	ipStr := remoteIPStr
 	if idx := strings.LastIndex(remoteIPStr, ":"); idx != -1 {
@@ -201,15 +223,42 @@ func IdentifyKnownHost(remoteIPStr string) string {
 	}
 	ipStr = strings.Trim(ipStr, "[]")
 	ip := net.ParseIP(ipStr)
-	if ip == nil {
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsPrivate() {
 		return ""
 	}
 
+	// 1. Проверяем кэш DNS (полученный через локальный DNS-клиент Windows)
+	dnsCacheMu.RLock()
+	cachedHost, found := dnsCache[ipStr]
+	dnsCacheMu.RUnlock()
+	if found && cachedHost != "" {
+		return cachedHost
+	}
+
+	// 2. Проверяем известные подсети (VK, Yandex, Google, Telegram, Steam, Cloudflare)
 	for _, kn := range knownNetworks {
 		_, ipNet, err := net.ParseCIDR(kn.cidr)
 		if err == nil && ipNet.Contains(ip) {
 			return kn.name
 		}
 	}
+
+	// 3. Запускаем асинхронный обратный DNS-запрос (PTR) для неизвестных IP
+	if _, loading := pendingLookups.LoadOrStore(ipStr, true); !loading {
+		go func(targetIP string) {
+			defer pendingLookups.Delete(targetIP)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			var r net.Resolver
+			names, err := r.LookupAddr(ctx, targetIP)
+			if err == nil && len(names) > 0 {
+				host := strings.TrimSuffix(names[0], ".")
+				dnsCacheMu.Lock()
+				dnsCache[targetIP] = host
+				dnsCacheMu.Unlock()
+			}
+		}(ipStr)
+	}
+
 	return ""
 }

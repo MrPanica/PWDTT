@@ -11,3 +11,5 @@ func GetSystemConnections(excludes []string, tunnelActive bool) ([]ConnectionInf
 func GetInterfaceTraffic() (rx uint64, tx uint64, err error) {
 	return 0, 0, nil
 }
+
+func PollWindowsDNSCache() {}

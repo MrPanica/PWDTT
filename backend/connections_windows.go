@@ -3,10 +3,13 @@
 package backend
 
 import (
+	"bufio"
 	"fmt"
 	"net"
+	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -335,4 +338,62 @@ func GetInterfaceTraffic() (rx uint64, tx uint64, err error) {
 	}
 
 	return row.InOctets, row.OutOctets, nil
+}
+
+// PollWindowsDNSCache опрашивает кэш DNS клиента Windows (ipconfig /displaydns) в фоне раз в 3 секунды.
+func PollWindowsDNSCache() {
+	dnsCacheMu.Lock()
+	if time.Since(lastDNSPoll) < 3*time.Second {
+		dnsCacheMu.Unlock()
+		return
+	}
+	lastDNSPoll = time.Now()
+	dnsCacheMu.Unlock()
+
+	go func() {
+		cmd := exec.Command("ipconfig", "/displaydns")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		out, err := cmd.Output()
+		if err != nil {
+			return
+		}
+
+		mappings := ParseDisplayDNS(string(out))
+		PopulateDNSCache(mappings)
+	}()
+}
+
+// ParseDisplayDNS парсит вывод ipconfig /displaydns и сопоставляет IP с исходными именами записей.
+func ParseDisplayDNS(output string) map[string]string {
+	result := make(map[string]string)
+	scanner := bufio.NewScanner(strings.NewReader(output))
+	var currentRecord string
+
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+
+		lower := strings.ToLower(line)
+		if strings.Contains(lower, "record name") || strings.Contains(lower, "имя записи") {
+			parts := strings.Split(line, ":")
+			if len(parts) >= 2 {
+				currentRecord = strings.TrimSpace(parts[len(parts)-1])
+			}
+			continue
+		}
+
+		if currentRecord != "" && (strings.Contains(lower, "record") || strings.Contains(lower, "запись")) {
+			parts := strings.Split(line, ":")
+			if len(parts) >= 2 {
+				val := strings.TrimSpace(parts[len(parts)-1])
+				val = strings.Trim(val, "[] \t\r\n")
+				if ip := net.ParseIP(val); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() && !ip.IsPrivate() {
+					result[val] = currentRecord
+				}
+			}
+		}
+	}
+	return result
 }

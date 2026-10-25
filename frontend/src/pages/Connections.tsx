@@ -207,7 +207,7 @@ export default function Connections() {
                   <th>Процесс / Приложение</th>
                   <th>Протокол</th>
                   <th>Локальный адрес</th>
-                  <th>Удалённый адрес</th>
+                  <th>Хост / Назначение</th>
                   <th>Маршрут (Трафик)</th>
                   <th>Статус</th>
                 </tr>
@@ -229,14 +229,22 @@ export default function Connections() {
                       <span className="addr-text">{c.localAddr}</span>
                     </td>
                     <td>
-                      <span className="addr-text addr-remote" title={c.remoteAddr}>
-                        {c.remoteAddr}
-                      </span>
-                      {c.remoteHost && (
-                        <div className="addr-host" title={c.remoteHost}>
-                          {c.remoteHost}
-                        </div>
-                      )}
+                      <div className="dest-wrap">
+                        {c.remoteHost ? (
+                          <>
+                            <span className="dest-domain" title={c.remoteHost}>
+                              {c.remoteHost}
+                            </span>
+                            <span className="dest-subtext" title={c.remoteAddr}>
+                              {c.remoteAddr}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="dest-domain" title={c.remoteAddr}>
+                            {c.remoteAddr}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       {c.route === 'tunnel' && (

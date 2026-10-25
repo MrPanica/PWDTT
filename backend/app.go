@@ -335,6 +335,8 @@ func (a *App) GetConnectionsSnapshot() (*ConnectionsSnapshot, error) {
 		}
 	}
 
+	PollWindowsDNSCache()
+
 	conns, err := GetSystemConnections(excludes, tunnelActive)
 	if err != nil {
 		return nil, err

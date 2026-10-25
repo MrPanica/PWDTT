@@ -227,17 +227,28 @@
   color: var(--text-2);
 }
 
-.addr-remote {
-  font-weight: 500;
-  color: var(--text);
+.dest-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 280px;
 }
 
-.addr-host {
+.dest-domain {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+.dest-subtext {
+  font-family: 'Geist', monospace, sans-serif;
   font-size: 10px;
-  color: var(--accent);
-  margin-top: 2px;
-  font-weight: 500;
-  max-width: 220px;
+  color: var(--text-3);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
