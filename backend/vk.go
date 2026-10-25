@@ -20,11 +20,11 @@ type VKProfileInfo struct {
 }
 
 // GetVKAuthURL возвращает ссылку для официальной авторизации ВКонтакте через браузер.
-// По умолчанию используется Kate Mobile (2685278), либо указанный пользователем Client ID.
+// По умолчанию используются официальные «VK Звонки» (7799655), либо указанный пользователем Client ID.
 func GetVKAuthURL(clientID string) string {
 	clientID = strings.TrimSpace(clientID)
 	if clientID == "" {
-		clientID = "2685278"
+		clientID = "7799655"
 	}
 	return fmt.Sprintf("https://oauth.vk.com/authorize?client_id=%s&display=page&redirect_uri=https://oauth.vk.com/blank.html&scope=messages,offline&response_type=token&v=5.199", clientID)
 }

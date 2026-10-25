@@ -45,5 +45,5 @@ type AppSettings struct {
 	VKToken        string   `json:"vkToken,omitempty"`        // сохранённый токен VK для автогенерации звонков
 	VKUserID       int64    `json:"vkUserId,omitempty"`       // ID пользователя VK
 	VKUserName     string   `json:"vkUserName,omitempty"`     // имя пользователя VK
-	VKClientID     string   `json:"vkClientId,omitempty"`     // ID приложения VK (по умолчанию 2685278)
+	VKClientID     string   `json:"vkClientId,omitempty"`     // ID приложения VK (по умолчанию 7799655 — VK Звонки)
 }

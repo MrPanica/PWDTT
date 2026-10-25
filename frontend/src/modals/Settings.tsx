@@ -47,8 +47,12 @@ export default function Settings({ onClose }: Props) {
   const [vkInput, setVkInput] = useState('');
   const [vkLoading, setVkLoading] = useState(false);
   const [vkStatus, setVkStatus] = useState<{ authorized: boolean; userName?: string; userId?: number }>({ authorized: false });
-  const [vkMode, setVkMode] = useState<'kate' | 'custom'>(() => (!settings.vkClientId || settings.vkClientId === '2685278' ? 'kate' : 'custom'));
-  const [customVkClientId, setCustomVkClientId] = useState(() => (!settings.vkClientId || settings.vkClientId === '2685278' ? '' : settings.vkClientId));
+  const [vkMode, setVkMode] = useState<'vkcalls' | 'kate' | 'custom'>(() => {
+    if (settings.vkClientId === '2685278') return 'kate';
+    if (!settings.vkClientId || settings.vkClientId === '7799655') return 'vkcalls';
+    return 'custom';
+  });
+  const [customVkClientId, setCustomVkClientId] = useState(() => (!settings.vkClientId || settings.vkClientId === '7799655' || settings.vkClientId === '2685278' ? '' : settings.vkClientId));
 
   const update = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     setSettings(s => {
@@ -88,11 +92,13 @@ export default function Settings({ onClose }: Props) {
             vkUserName: s.vkUserName ?? prev.vkUserName,
             vkClientId: s.vkClientId ?? prev.vkClientId,
           };
-          if (s.vkClientId && s.vkClientId !== '2685278') {
+          if (s.vkClientId === '2685278') {
+            setVkMode('kate');
+          } else if (s.vkClientId && s.vkClientId !== '7799655') {
             setVkMode('custom');
             setCustomVkClientId(s.vkClientId);
           } else {
-            setVkMode('kate');
+            setVkMode('vkcalls');
           }
           settingsStore.save(next);
           return next;
@@ -157,6 +163,12 @@ export default function Settings({ onClose }: Props) {
     }
   };
 
+  const handleSelectVkCalls = () => {
+    setVkMode('vkcalls');
+    update('vkClientId', '7799655');
+    SetVKClientID('7799655');
+  };
+
   const handleSelectKate = () => {
     setVkMode('kate');
     update('vkClientId', '2685278');
@@ -181,12 +193,17 @@ export default function Settings({ onClose }: Props) {
 
   const handleOpenVKAuth = async () => {
     try {
-      const targetId = vkMode === 'kate' ? '2685278' : (customVkClientId.trim() || settings.vkClientId?.trim() || '');
-      if (vkMode === 'custom' && !targetId) {
-        toastStore.show('Укажите ID вашего приложения ВКонтакте', 3500);
-        return;
+      let targetId = '7799655';
+      if (vkMode === 'kate') {
+        targetId = '2685278';
+      } else if (vkMode === 'custom') {
+        targetId = customVkClientId.trim() || settings.vkClientId?.trim() || '';
+        if (!targetId) {
+          toastStore.show('Укажите ID приложения ВКонтакте', 3500);
+          return;
+        }
       }
-      const url = await GetVKAuthURL(targetId || '2685278');
+      const url = await GetVKAuthURL(targetId);
       await BrowserOpenURL(url);
       toastStore.show('Авторизуйтесь в браузере и вставьте ссылку сюда', 5000);
     } catch (e) {
@@ -378,6 +395,13 @@ export default function Settings({ onClose }: Props) {
                   <div className="st-segment">
                     <button
                       type="button"
+                      className={`st-seg-btn${vkMode === 'vkcalls' ? ' st-seg-btn--active' : ''}`}
+                      onClick={handleSelectVkCalls}
+                    >
+                      VK Звонки
+                    </button>
+                    <button
+                      type="button"
                       className={`st-seg-btn${vkMode === 'kate' ? ' st-seg-btn--active' : ''}`}
                       onClick={handleSelectKate}
                     >
@@ -398,28 +422,12 @@ export default function Settings({ onClose }: Props) {
                     <input
                       type="text"
                       className="st-input"
-                      placeholder="ID Standalone-приложения (например, 51741234)"
+                      placeholder="ID Standalone-приложения (например, 7799655)"
                       value={customVkClientId}
                       onChange={e => handleCustomVkClientIdChange(e.target.value)}
                     />
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: 'var(--text-3)', padding: '0 2px' }}>
-                      <span>Нужен свой ID?</span>
-                      <button
-                        type="button"
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          color: 'var(--accent)',
-                          cursor: 'pointer',
-                          textDecoration: 'underline',
-                          fontSize: '11px',
-                          fontFamily: 'inherit'
-                        }}
-                        onClick={() => BrowserOpenURL('https://vk.com/editapp?act=create')}
-                      >
-                        Создать в VK (тип Standalone) ↗
-                      </button>
+                    <div style={{ fontSize: '11px', color: 'var(--text-3)', padding: '0 2px', lineHeight: '1.3' }}>
+                      VK требует статус ИП/ИНН для создания новых приложений. Если у вас нет своего приложения, используйте <strong>VK Звонки</strong>.
                     </div>
                   </div>
                 )}
@@ -444,7 +452,7 @@ export default function Settings({ onClose }: Props) {
             ) : (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="st-subtext">
-                  Клиент: {settings.vkClientId === '2685278' || !settings.vkClientId ? 'Kate Mobile' : `App ID ${settings.vkClientId}`}
+                  Клиент: {settings.vkClientId === '7799655' || !settings.vkClientId ? 'VK Звонки (7799655)' : settings.vkClientId === '2685278' ? 'Kate Mobile (2685278)' : `App ID ${settings.vkClientId}`}
                 </span>
                 <button type="button" className="st-seg-btn" onClick={handleVKLogout}>
                   Выйти из VK

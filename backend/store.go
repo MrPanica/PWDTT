@@ -68,7 +68,7 @@ func (s *Store) LoadSettings() AppSettings {
 		RoutingMode:    "rule",
 		DirectRuSuffix: true,
 		DirectDomains:  defaultDirectDomains,
-		VKClientID:     "2685278",
+		VKClientID:     "7799655",
 	}
 	data, err := os.ReadFile(filepath.Join(s.baseDir, "config.json"))
 	if err != nil {
@@ -98,7 +98,7 @@ func (s *Store) LoadSettings() AppSettings {
 		settings.DirectRuSuffix = true
 	}
 	if settings.VKClientID == "" {
-		settings.VKClientID = "2685278"
+		settings.VKClientID = "7799655"
 	}
 	return settings
 }
