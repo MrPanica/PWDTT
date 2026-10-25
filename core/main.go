@@ -293,24 +293,64 @@ func (c *Core) start() error {
 	// Диспетчер
 	disp := NewDispatcher(ctx, localConn, stats)
 
-	// Конфиг WireGuard
+	// Конфиг WireGuard и сбор динамических TURN IP со всех групп
 	configCh := make(chan string, 1)
-	turnIPsCh := make(chan []string, 1)
+	turnIPsCh := make(chan []string, 32)
 	go func() {
-		select {
-		case rawConf, ok := <-configCh:
-			if !ok || rawConf == "" {
+		knownTurnIPs := make(map[string]bool)
+		var pendingIPs []string
+		var configEmitted bool
+		var cachedConf string
+
+		for {
+			select {
+			case ips, ok := <-turnIPsCh:
+				if !ok {
+					return
+				}
+				var newIPs []string
+				for _, ip := range ips {
+					if !knownTurnIPs[ip] {
+						knownTurnIPs[ip] = true
+						newIPs = append(newIPs, ip)
+					}
+				}
+				if len(newIPs) > 0 {
+					if configEmitted {
+						// Туннель уже активен — отправляем событие для динамического добавления маршрутов
+						c.emit(Event{Type: EventEvent, Name: "turn_ips", TurnIPs: newIPs})
+					} else {
+						pendingIPs = append(pendingIPs, newIPs...)
+					}
+				}
+
+			case rawConf, ok := <-configCh:
+				if !ok || rawConf == "" {
+					return
+				}
+			cachedConf = patchMTU(rawConf)
+			configEmitted = true
+
+				// Вычитываем все уже накопившиеся IP TURN-серверов
+				for {
+					select {
+					case ips := <-turnIPsCh:
+						for _, ip := range ips {
+							if !knownTurnIPs[ip] {
+								knownTurnIPs[ip] = true
+								pendingIPs = append(pendingIPs, ip)
+							}
+						}
+					default:
+						goto EmitConfig
+					}
+				}
+			EmitConfig:
+				c.emit(Event{Type: EventEvent, Name: "wg_config", Data: cachedConf, TurnIPs: pendingIPs})
+
+			case <-ctx.Done():
 				return
 			}
-			finalConf := patchMTU(rawConf)
-			var turnIPs []string
-			select {
-			case ips := <-turnIPsCh:
-				turnIPs = ips
-			default:
-			}
-			c.emit(Event{Type: EventEvent, Name: "wg_config", Data: finalConf, TurnIPs: turnIPs})
-		case <-ctx.Done():
 		}
 	}()
 

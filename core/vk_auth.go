@@ -378,28 +378,34 @@ func fetchVkCreds(ctx context.Context, link string, streamID int) (string, strin
 	}
 
 	if getVKAuthMode() == "vkcalls" {
-		user, pass, addrs, err := getVKCredsViaVKCallsPath(ctx, link, streamID)
-		// VK occasionally expires its freshly issued anonymous token between
-		// steps 4 and 5. Retry the whole short-lived chain once rather than
-		// dropping into the much less reliable CAPTCHA fallback.
-		if shouldRetryVKCallsOutdatedToken(err) {
-			log.Printf("[STREAM %d] [VK Auth] Fresh anonymous token was outdated; retrying VK Calls once", streamID)
-			select {
-			case <-ctx.Done():
-				return "", "", nil, ctx.Err()
-			case <-time.After(750 * time.Millisecond):
+		const maxVKCallsAttempts = 3
+		var lastCallsErr error
+		for callsAttempt := 1; callsAttempt <= maxVKCallsAttempts; callsAttempt++ {
+			user, pass, addrs, err := getVKCredsViaVKCallsPath(ctx, link, streamID)
+			if err == nil {
+				log.Printf("[STREAM %d] [VK Auth] Success via VK Calls path (attempt %d/%d)", streamID, callsAttempt, maxVKCallsAttempts)
+				return user, pass, addrs, nil
 			}
-			user, pass, addrs, err = getVKCredsViaVKCallsPath(ctx, link, streamID)
+			lastCallsErr = err
+
+			if callErr, ok := asCallUnavailableError(err); ok {
+				log.Printf("[STREAM %d] [VK Auth] VK Calls path returned non-retryable call error: %v", streamID, callErr)
+				return "", "", nil, callErr
+			}
+
+			log.Printf("[STREAM %d] [VK Auth] VK Calls attempt %d/%d failed (%s); retrying...", streamID, callsAttempt, maxVKCallsAttempts, describeVKCallsFailure(err))
+			if callsAttempt < maxVKCallsAttempts {
+				select {
+				case <-ctx.Done():
+					return "", "", nil, ctx.Err()
+				case <-time.After(time.Duration(500*callsAttempt) * time.Millisecond):
+				}
+			}
 		}
-		if err == nil {
-			log.Printf("[STREAM %d] [VK Auth] Success via VK Calls path", streamID)
-			return user, pass, addrs, nil
-		}
-		if callErr, ok := asCallUnavailableError(err); ok {
-			log.Printf("[STREAM %d] [VK Auth] VK Calls path returned non-retryable call error: %v", streamID, callErr)
-			return "", "", nil, callErr
-		}
-		log.Printf("[STREAM %d] [VK Auth] VK Calls path failed (%s), falling back to legacy", streamID, describeVKCallsFailure(err))
+
+		// В режиме vkcalls не сваливаемся в legacy OAuth с зашитым client_id 8202606,
+		// так как он неизбежно вызывает Smart Captcha и 60-секундный глобальный локаут.
+		return "", "", nil, fmt.Errorf("vkcalls failed after %d attempts: %w", maxVKCallsAttempts, lastCallsErr)
 	} else {
 		log.Printf("[STREAM %d] [VK Auth] Legacy mode selected, skipping VK Calls path", streamID)
 	}

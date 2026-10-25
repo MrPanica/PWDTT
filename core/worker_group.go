@@ -152,15 +152,16 @@ func WorkerGroup(
 	log.Printf("[ГРУППА #%d] Креды OK, TURN: %v, %d воркеров", groupID, curURLs, len(workerIDs))
 	credsMu.RUnlock()
 
-	// Отправляем TURN IP для exclude routes (только первая группа)
-	if groupID == 1 && turnIPsCh != nil {
+	// Отправляем TURN IP для exclude routes (динамически со всех групп)
+	if turnIPsCh != nil {
 		credsMu.RLock()
 		urls := cloneStringSlice(curURLs)
 		credsMu.RUnlock()
 		if len(urls) > 0 {
-			var turnIPs []string
-			for _, url := range urls {
-				host, _, err := net.SplitHostPort(url)
+			go func(urls []string) {
+				var turnIPs []string
+				for _, url := range urls {
+					host, _, err := net.SplitHostPort(url)
 				if err != nil {
 					host = url
 				}
@@ -185,12 +186,15 @@ func WorkerGroup(
 					unique = append(unique, ip)
 				}
 			}
-			select {
-			case turnIPsCh <- unique:
-			default:
+			if len(unique) > 0 {
+				select {
+				case turnIPsCh <- unique:
+				case <-ctx.Done():
+				}
 			}
-		}
+		}(urls)
 	}
+}
 
 	var wg sync.WaitGroup
 

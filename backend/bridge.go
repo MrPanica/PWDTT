@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"runtime"
+	"strconv"
 	"sync"
 	"time"
 
@@ -102,6 +104,7 @@ func (b *Bridge) Connect(params ConnectParams) error {
 	}
 
 	go b.forwardEvents(events, sessID)
+	go b.watchNetworkAdapter(b.ctx, sessID)
 	return nil
 }
 
@@ -204,6 +207,10 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 					b.onEvent("log", "INFO", "[WG] Конфиг применён, туннель активен")
 					b.onEvent("state_changed", "connected")
 				}
+			case "turn_ips":
+				if len(ev.TurnIPs) > 0 {
+					AddExcludeRoutes(ev.TurnIPs)
+				}
 			case "captcha_required":
 				b.onEvent("captcha_required", ev.Data)
 			case "ready":
@@ -256,5 +263,64 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 				}
 			}
 		}()
+	}
+}
+
+// watchNetworkAdapter непрерывно отслеживает физический сетевой шлюз.
+// При смене адаптера (например, отключение раздачи по USB и переход на Wi-Fi)
+// мягко останавливает сессию, запуская автоматический реконнект через новый интерфейс.
+func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+
+	// Даём туннелю и маршрутам 5 секунд на стабилизацию перед мониторингом
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(5 * time.Second):
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			b.mu.Lock()
+			running := b.running && b.session == sessID && !b.userDisconnected
+			b.mu.Unlock()
+			if !running {
+				return
+			}
+
+			gw, metric := defaultGatewayWindows()
+			if gw == "" {
+				// Временный обрыв сети (адаптер отключается). Ждём появления нового.
+				continue
+			}
+
+			w := wg
+			w.stateMu.Lock()
+			physGW := w.physGW
+			w.stateMu.Unlock()
+
+			mVal, _ := strconv.Atoi(metric)
+			// Если шлюз сменился (например, 10.123.x.x -> 192.168.x.x)
+			// или Windows DHCP пересоздал маршрут с низкой метрикой (< 1000):
+			if physGW != "" && (gw != physGW || (mVal > 0 && mVal < 1000)) {
+				log.Printf("[СЕТЬ] Обнаружена смена сетевого адаптера/шлюза (%s -> %s, метрика %s). Автоматическое переподключение...", physGW, gw, metric)
+				b.onEvent("log", "WARN", fmt.Sprintf("[СЕТЬ] Смена адаптера (%s -> %s). Переподключение...", physGW, gw))
+
+				b.mu.Lock()
+				c := b.core
+				b.mu.Unlock()
+				if c != nil {
+					c.Stop()
+				}
+				return
+			}
+		}
 	}
 }

@@ -134,6 +134,41 @@ func IsTunnelActive() bool {
 	return wg.IsTunnelActive()
 }
 
+// AddExcludeRoutes динамически добавляет прямые маршруты (/32) для обнаруженных TURN IP через физический шлюз.
+func (w *WG) AddExcludeRoutes(turnIPs []string) {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
+
+	if w.physGW == "" || len(turnIPs) == 0 {
+		return
+	}
+
+	for _, raw := range turnIPs {
+		ip := strings.TrimSpace(raw)
+		if ip == "" {
+			continue
+		}
+		cidr := ip + "/32"
+		already := false
+		for _, ex := range w.activeExcludeRoutes {
+			if ex == cidr || ex == ip {
+				already = true
+				break
+			}
+		}
+		if !already {
+			w.activeExcludeRoutes = append(w.activeExcludeRoutes, cidr)
+			if runtime.GOOS == "windows" {
+				_ = runCmdWindows("route", "add", ip, "mask", "255.255.255.255", w.physGW)
+			}
+		}
+	}
+}
+
+func AddExcludeRoutes(turnIPs []string) {
+	wg.AddExcludeRoutes(turnIPs)
+}
+
 // ═══════════════════════════════════════════════════
 // COMMON — парсинг конфига
 // ═══════════════════════════════════════════════════
@@ -764,7 +799,14 @@ func defaultGatewayWindows() (string, string) {
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) >= 5 && fields[0] == "0.0.0.0" && fields[1] == "0.0.0.0" {
-			return fields[2], fields[4]
+			gw := fields[2]
+			if strings.EqualFold(gw, "on-link") || strings.HasPrefix(gw, "10.66.66.") {
+				continue
+			}
+			if strings.HasPrefix(fields[3], "10.66.66.") {
+				continue
+			}
+			return gw, fields[4]
 		}
 	}
 	return "", ""
