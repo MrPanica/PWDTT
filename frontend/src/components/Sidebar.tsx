@@ -14,6 +14,7 @@ const NAV = [
   { path: '/', icon: <IconPlugConnected stroke={2} size={22} />, title: 'Подключение' },
   { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} />, title: 'Логи' },
   { path: '/connections', icon: <IconActivity stroke={2} size={22} />, title: 'Соединения' },
+  { path: '/settings', icon: <IconSettings2 stroke={2} size={22} />, title: 'Настройки' },
 ];
 
 const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
@@ -26,11 +27,10 @@ const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
 };
 
 interface Props {
-  onSettings?: () => void;
   pathname?: string;
 }
 
-export default function Sidebar({ onSettings, pathname: pathnameProp }: Props) {
+export default function Sidebar({ pathname: pathnameProp }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
   const pathname = pathnameProp ?? location.pathname;
@@ -61,23 +61,22 @@ export default function Sidebar({ onSettings, pathname: pathnameProp }: Props) {
       `}</style>
       <aside className="sidebar" onMouseMove={handleMouseMove}>
         <div className="sidebar-top">
-          {NAV.map(({ path, icon }) => (
+          {NAV.map(({ path, icon, title }) => (
             <button
               type="button"
               key={path}
               className={`nav-btn${pathname === path ? ' nav-btn--active' : ''}`}
               onClick={() => navigate(path)}
+              title={title}
+              aria-label={title}
             >
               {icon}
             </button>
           ))}
         </div>
         <div className="sidebar-bottom">
-          <button type="button" className="theme-toggle" onClick={toggleTheme} title="Toggle theme" aria-label="Переключить тему">
+          <button type="button" className="theme-toggle" onClick={toggleTheme} title="Переключить тему" aria-label="Переключить тему">
             {theme === 'light' ? <IconMoon size={17} stroke={2} /> : <IconSun size={17} stroke={2} />}
-          </button>
-          <button type="button" className="nav-btn" onClick={onSettings} aria-label="Настройки">
-            <IconSettings2 stroke={2} size={22} />
           </button>
         </div>
       </aside>

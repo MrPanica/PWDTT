@@ -26,7 +26,7 @@ describe('settingsStore', () => {
     settingsStore.save(custom);
     
     // Перезагружаем "приложение" — должны восстановиться кастомные настройки
-    expect(settingsStore.get()).toEqual(custom);
+    expect(settingsStore.get()).toEqual({ ...DEFAULT_SETTINGS, ...custom });
   });
 
   it('должен мержить с дефолтами, если в localStorage неполные данные', () => {
