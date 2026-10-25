@@ -232,6 +232,16 @@
   color: var(--text);
 }
 
+.addr-host {
+  font-size: 10px;
+  color: var(--accent);
+  margin-top: 2px;
+  font-weight: 500;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Route Badges */
 .route-badge {
   display: inline-flex;

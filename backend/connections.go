@@ -136,3 +136,74 @@ func DetermineRoute(remoteIPStr string, excludeCIDRs []string, tunnelActive bool
 	}
 	return "direct", "Напрямую (Туннель выключен)"
 }
+
+type knownNetwork struct {
+	cidr string
+	name string
+}
+
+var knownNetworks = []knownNetwork{
+	// VK / Mail.ru
+	{"87.240.128.0/18", "ВКонтакте (vk.com, dev.vk.ru)"},
+	{"87.240.192.0/19", "ВКонтакте (vk.com, dev.vk.ru)"},
+	{"93.186.224.0/21", "ВКонтакте (vk.com)"},
+	{"95.142.192.0/21", "ВКонтакте (vk.com)"},
+	{"95.213.0.0/18", "ВКонтакте (vk.com, id.vk.com)"},
+	{"95.163.0.0/16", "ВКонтакте / Mail.ru"},
+	{"94.100.176.0/20", "Mail.ru / VK"},
+	{"128.140.168.0/21", "Mail.ru / VK"},
+	{"178.237.16.0/20", "Mail.ru / VK"},
+	{"217.69.128.0/19", "Mail.ru / VK"},
+	// Yandex
+	{"5.45.192.0/18", "Яндекс (ya.ru, yandex.ru)"},
+	{"5.255.192.0/18", "Яндекс (ya.ru, yandex.ru)"},
+	{"77.88.0.0/18", "Яндекс (ya.ru, yandex.ru)"},
+	{"87.250.224.0/19", "Яндекс (ya.ru, yandex.ru)"},
+	{"93.158.128.0/18", "Яндекс (ya.ru, yandex.ru)"},
+	{"178.154.128.0/18", "Яндекс (ya.ru, yandex.ru)"},
+	{"213.180.192.0/19", "Яндекс (ya.ru, yandex.ru)"},
+	// Gosuslugi / Government
+	{"109.207.0.0/19", "Госуслуги (gosuslugi.ru)"},
+	// CustomServer
+	{"198.51.100.185/32", "Game Server Panel"},
+	{"198.51.100.213/32", "Game Node 2"},
+	{"203.0.113.232/32", "Game Node 1"},
+	// Telegram
+	{"149.154.160.0/20", "Telegram"},
+	{"91.108.4.0/22", "Telegram"},
+	{"91.108.8.0/22", "Telegram"},
+	{"91.108.56.0/22", "Telegram"},
+	// Steam / Valve
+	{"162.254.192.0/21", "Steam / Valve"},
+	{"155.133.224.0/19", "Steam / Valve"},
+	{"208.64.200.0/21", "Steam / Valve"},
+	// Discord / Cloudflare
+	{"162.158.0.0/15", "Discord / Cloudflare"},
+	{"104.16.0.0/12", "Cloudflare"},
+	{"172.64.0.0/13", "Cloudflare"},
+	// Google / YouTube
+	{"142.250.0.0/15", "Google / YouTube"},
+	{"172.217.0.0/16", "Google / YouTube"},
+	{"216.58.192.0/19", "Google / YouTube"},
+}
+
+// IdentifyKnownHost определяет имя известного сервиса по IP-адресу.
+func IdentifyKnownHost(remoteIPStr string) string {
+	ipStr := remoteIPStr
+	if idx := strings.LastIndex(remoteIPStr, ":"); idx != -1 {
+		ipStr = remoteIPStr[:idx]
+	}
+	ipStr = strings.Trim(ipStr, "[]")
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		return ""
+	}
+
+	for _, kn := range knownNetworks {
+		_, ipNet, err := net.ParseCIDR(kn.cidr)
+		if err == nil && ipNet.Contains(ip) {
+			return kn.name
+		}
+	}
+	return ""
+}

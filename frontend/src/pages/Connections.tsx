@@ -101,7 +101,8 @@ export default function Connections() {
         const matchesLocal = c.localAddr.toLowerCase().includes(q);
         const matchesReason = c.routeReason.toLowerCase().includes(q);
         const matchesPID = String(c.pid).includes(q);
-        if (!matchesProc && !matchesRemote && !matchesLocal && !matchesReason && !matchesPID) {
+        const matchesHost = !!c.remoteHost && c.remoteHost.toLowerCase().includes(q);
+        if (!matchesProc && !matchesRemote && !matchesLocal && !matchesReason && !matchesPID && !matchesHost) {
           return false;
         }
       }
@@ -231,6 +232,11 @@ export default function Connections() {
                       <span className="addr-text addr-remote" title={c.remoteAddr}>
                         {c.remoteAddr}
                       </span>
+                      {c.remoteHost && (
+                        <div className="addr-host" title={c.remoteHost}>
+                          {c.remoteHost}
+                        </div>
+                      )}
                     </td>
                     <td>
                       {c.route === 'tunnel' && (
