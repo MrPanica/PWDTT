@@ -165,10 +165,6 @@ var knownNetworks = []knownNetwork{
 	{"213.180.192.0/19", "Яндекс (ya.ru, yandex.ru)"},
 	// Gosuslugi / Government
 	{"109.207.0.0/19", "Госуслуги (gosuslugi.ru)"},
-	// CustomServer
-	{"198.51.100.185/32", "Game Server Panel"},
-	{"198.51.100.213/32", "Game Node 2"},
-	{"203.0.113.232/32", "Game Node 1"},
 	// Telegram
 	{"149.154.160.0/20", "Telegram"},
 	{"91.108.4.0/22", "Telegram"},

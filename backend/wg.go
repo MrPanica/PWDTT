@@ -97,7 +97,7 @@ func CleanupStaleExcludeRoutes(logf wgLogFunc) {
 		cleanupStaleExcludeRoutesDarwin(logf)
 	}
 	if runtime.GOOS == "windows" {
-		cleanupStaleExcludeRoutesWindows(logf)
+		cleanupStaleExcludeRoutesWindows(logf, nil)
 	}
 }
 
@@ -455,7 +455,6 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	}
 
 	// Exclude routes — VK IPs, TURN IPs, and user custom bypass CIDRs go via physical gateway
-	cleanupStaleExcludeRoutesWindows(logf)
 	var excludes []string
 	if gw != "" {
 		for _, ip := range turnIPs {
@@ -476,6 +475,10 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 				excludes = append(excludes, c)
 			}
 		}
+
+		// Reconcile: динамически удаляем любые старые/зависшие маршруты, которых нет в текущем excludes
+		cleanupStaleExcludeRoutesWindows(logf, excludes)
+
 		for _, cidr := range excludes {
 			ip, mask, err := parseCIDR(cidr)
 			if err != nil {
@@ -530,6 +533,9 @@ func (w *WG) teardownWindowsLocked() {
 		}
 	}
 	w.activeExcludeRoutes = nil
+
+	// Полная динамическая зачистка любых оставшихся несистемных маршрутов
+	cleanupStaleExcludeRoutesWindows(nil, nil)
 
 	// Delete tunnel routes explicitly to prevent Windows routing table corruption
 	for _, cidr := range w.activeRoutes {

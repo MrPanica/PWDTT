@@ -369,7 +369,7 @@ export default function Settings({ onClose }: Props) {
               className="st-textarea"
               rows={2}
               value={(settings.customExcludes || []).join('\n')}
-              placeholder="198.51.100.0/24&#10;192.168.1.0/24"
+              placeholder="192.168.1.0/24&#10;10.0.0.0/8"
               onChange={e => {
                 const parts = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
                 update('customExcludes', parts);

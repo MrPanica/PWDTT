@@ -2,4 +2,4 @@
 
 package backend
 
-func cleanupStaleExcludeRoutesWindows(_ wgLogFunc) {}
+func cleanupStaleExcludeRoutesWindows(_ wgLogFunc, _ []string) {}
