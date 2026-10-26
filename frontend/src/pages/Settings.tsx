@@ -94,6 +94,12 @@ export default function Settings() {
             vkUserId: s.vkUserId ?? prev.vkUserId,
             vkUserName: s.vkUserName ?? prev.vkUserName,
             vkClientId: s.vkClientId ?? prev.vkClientId,
+            mtu: s.mtu ?? prev.mtu,
+            workersPerHash: s.workersPerHash ?? prev.workersPerHash,
+            blacklistTtl: s.blacklistTtl ?? prev.blacklistTtl,
+            keepaliveInterval: s.keepaliveInterval ?? prev.keepaliveInterval,
+            handshakeConcurrency: s.handshakeConcurrency ?? prev.handshakeConcurrency,
+            autoAdapterReconnect: s.autoAdapterReconnect ?? prev.autoAdapterReconnect,
           };
           if (s.vkClientId === '2685278') {
             setVkMode('kate');
@@ -135,7 +141,13 @@ export default function Settings() {
     const excludesStr = (settings.customExcludes || []).join(', ');
     const tMode = settings.tunnelMode || 'tun';
     const byRu = settings.bypassRuSites !== false ? 'да' : 'нет';
-    const full = report + `\n## Settings\n- Mode: ${tMode}\n- Bypass RU: ${byRu}\n- Obfuscation: ${mode}\n- Obfs accepted: ${accepted}\n- Transport: ${transport}\n- AutoReconnect: ${autoRec}\n- BlockIPv6: ${blk6}\n- DNS: ${dnsStr}\n- Bypass: ${excludesStr}\n`;
+    const mtuVal = settings.mtu || 1280;
+    const wphVal = settings.workersPerHash || 9;
+    const bttlVal = settings.blacklistTtl || 60;
+    const kaVal = settings.keepaliveInterval || 15;
+    const hcVal = settings.handshakeConcurrency || 3;
+    const autoAdapt = settings.autoAdapterReconnect !== false ? 'да' : 'нет';
+    const full = report + `\n## Settings\n- Mode: ${tMode}\n- Bypass RU: ${byRu}\n- Obfuscation: ${mode}\n- Obfs accepted: ${accepted}\n- Transport: ${transport}\n- AutoReconnect: ${autoRec}\n- BlockIPv6: ${blk6}\n- DNS: ${dnsStr}\n- Bypass: ${excludesStr}\n- MTU: ${mtuVal}\n- WorkersPerHash: ${wphVal}\n- BlacklistTTL: ${bttlVal}s\n- Keepalive: ${kaVal}s\n- HandshakeConcurrency: ${hcVal}\n- AutoAdapterReconnect: ${autoAdapt}\n`;
     await navigator.clipboard.writeText(full);
     setCopiedReport(true);
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
@@ -615,7 +627,104 @@ export default function Settings() {
                 </div>
               </div>
 
-              {/* СЕКЦИЯ 5: О ПРОГРАММЕ */}
+              {/* СЕКЦИЯ 5: ТОНКАЯ НАСТРОЙКА СЕТИ И ПРОИЗВОДИТЕЛЬНОСТЬ */}
+              <div className="settings-section-title">Тонкая настройка сети и производительность</div>
+              <div className="settings-group">
+                <div className="st-row">
+                  <span>Мощность (воркеров) на хэш <span className="st-subtext">по умолчанию (1–27)</span></span>
+                  <input
+                    type="number"
+                    className="st-input"
+                    style={{ width: '80px', textAlign: 'center', padding: '4px 8px' }}
+                    value={settings.workersPerHash ?? 9}
+                    min={1}
+                    max={27}
+                    onChange={e => {
+                      const v = Math.min(27, Math.max(1, parseInt(e.target.value, 10) || 9));
+                      update('workersPerHash', v);
+                    }}
+                  />
+                </div>
+
+                <div className="st-row">
+                  <span>MTU туннеля <span className="st-subtext">1200–1500 (стандарт 1280)</span></span>
+                  <input
+                    type="number"
+                    className="st-input"
+                    style={{ width: '80px', textAlign: 'center', padding: '4px 8px' }}
+                    value={settings.mtu ?? 1280}
+                    min={1200}
+                    max={1500}
+                    onChange={e => {
+                      const v = Math.min(1500, Math.max(1200, parseInt(e.target.value, 10) || 1280));
+                      update('mtu', v);
+                    }}
+                  />
+                </div>
+
+                <div className="st-row">
+                  <span>Таймаут бана сбойного узла <span className="st-subtext">секунд (10–600)</span></span>
+                  <input
+                    type="number"
+                    className="st-input"
+                    style={{ width: '80px', textAlign: 'center', padding: '4px 8px' }}
+                    value={settings.blacklistTtl ?? 60}
+                    min={10}
+                    max={600}
+                    onChange={e => {
+                      const v = Math.min(600, Math.max(10, parseInt(e.target.value, 10) || 60));
+                      update('blacklistTtl', v);
+                    }}
+                  />
+                </div>
+
+                <div className="st-row">
+                  <span>Интервал Keepalive <span className="st-subtext">секунд (5–60)</span></span>
+                  <input
+                    type="number"
+                    className="st-input"
+                    style={{ width: '80px', textAlign: 'center', padding: '4px 8px' }}
+                    value={settings.keepaliveInterval ?? 15}
+                    min={5}
+                    max={60}
+                    onChange={e => {
+                      const v = Math.min(60, Math.max(5, parseInt(e.target.value, 10) || 15));
+                      update('keepaliveInterval', v);
+                    }}
+                  />
+                </div>
+
+                <div className="st-row">
+                  <span>Параллельные рукопожатия DTLS <span className="st-subtext">потоков (1–10)</span></span>
+                  <input
+                    type="number"
+                    className="st-input"
+                    style={{ width: '80px', textAlign: 'center', padding: '4px 8px' }}
+                    value={settings.handshakeConcurrency ?? 3}
+                    min={1}
+                    max={10}
+                    onChange={e => {
+                      const v = Math.min(10, Math.max(1, parseInt(e.target.value, 10) || 3));
+                      update('handshakeConcurrency', v);
+                    }}
+                  />
+                </div>
+
+                <div className="st-row">
+                  <span>Автопереподключение при смене сети <span className="st-subtext">Wi-Fi / USB модем</span></span>
+                  <button
+                    type="button"
+                    className={`st-toggle st-toggle--${settings.autoAdapterReconnect !== false ? 'on' : 'off'}`}
+                    aria-label={settings.autoAdapterReconnect !== false ? 'Отключить автореконнект при смене сети' : 'Включить автореконнект при смене сети'}
+                    onClick={() => {
+                      const next = settings.autoAdapterReconnect === false;
+                      update('autoAdapterReconnect', next);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* СЕКЦИЯ 6: О ПРОГРАММЕ */}
               <div className="settings-info-card">
                 <div className="st-info">
                   <div className="st-info-name">PWDTT</div>

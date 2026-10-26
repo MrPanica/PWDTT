@@ -79,5 +79,12 @@ func (b *TurnBlacklist) GetBanned() []string {
 	return addrs
 }
 
-// TTL = 5 минут
-var GlobalBlacklist = NewTurnBlacklist(5 * time.Minute)
+// SetTTL обновляет время жизни бана в блек-листе.
+func (b *TurnBlacklist) SetTTL(ttl time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ttl = ttl
+}
+
+// TTL = 60 секунд по умолчанию
+var GlobalBlacklist = NewTurnBlacklist(60 * time.Second)

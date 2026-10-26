@@ -410,8 +410,10 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	if mtuStr != "" {
 		fmt.Sscanf(mtuStr, "%d", &mtu)
 	}
-	if mtu > 1280 {
+	if mtu < 576 {
 		mtu = 1280
+	} else if mtu > 1500 {
+		mtu = 1500
 	}
 
 	// Create wintun TUN interface
@@ -607,8 +609,10 @@ func (w *WG) applyProxyLocked(conf string, opts WGOptions, logf wgLogFunc) error
 	if mtuStr != "" {
 		fmt.Sscanf(mtuStr, "%d", &mtu)
 	}
-	if mtu > 1280 {
+	if mtu < 576 {
 		mtu = 1280
+	} else if mtu > 1500 {
+		mtu = 1500
 	}
 
 	ipStr := strings.Split(addr, "/")[0]

@@ -62,9 +62,14 @@ type Config struct {
 	TurnHost    string   // переопределение IP TURN
 	TurnPort    string   // переопределение порта TURN
 	CaptchaMode string   // auto/rjs/wv
-	ObfsMode    string   // audio/video
-	Fingerprint string   // chrome/android/ios/safari/firefox
-	TurnTCP     bool     // использовать TCP транспорт
+	ObfsMode             string   // audio/video
+	Fingerprint          string   // chrome/android/ios/safari/firefox
+	TurnTCP              bool     // использовать TCP транспорт
+	MTU                  int      // MTU туннеля (default 1280)
+	WorkersPerHash       int      // воркеров на один хэш (default 9)
+	BlacklistTTL         int      // длительность бана TURN в секундах (default 60)
+	KeepaliveInterval    int      // интервал keepalive в секундах (default 15)
+	HandshakeConcurrency int      // одновременных рукопожатий DTLS (default 3)
 }
 
 // ═══════════════════════════════════════════════════
@@ -122,6 +127,24 @@ func New(cfg Config) *Core {
 	if cfg.ObfsMode == "" {
 		cfg.ObfsMode = "audio"
 	}
+	if cfg.MTU <= 0 {
+		cfg.MTU = 1280
+	}
+	if cfg.WorkersPerHash <= 0 {
+		cfg.WorkersPerHash = 9
+	}
+	if cfg.BlacklistTTL <= 0 {
+		cfg.BlacklistTTL = 60
+	}
+	if cfg.KeepaliveInterval <= 0 {
+		cfg.KeepaliveInterval = 15
+	}
+	if cfg.HandshakeConcurrency <= 0 {
+		cfg.HandshakeConcurrency = 3
+	}
+	GlobalBlacklist.SetTTL(time.Duration(cfg.BlacklistTTL) * time.Second)
+	SetHandshakeConcurrency(cfg.HandshakeConcurrency)
+	SetKeepaliveInterval(cfg.KeepaliveInterval)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Core{
@@ -272,7 +295,14 @@ func (c *Core) start() error {
 		localPort = "9000"
 	}
 
-	numGroups := n / workersPerGroup
+	wPerGroup := c.cfg.WorkersPerHash
+	if wPerGroup <= 0 {
+		wPerGroup = 9
+	}
+	numGroups := n / wPerGroup
+	if numGroups <= 0 {
+		numGroups = 1
+	}
 
 	// Статистика
 	stats := NewStats()
@@ -328,8 +358,11 @@ func (c *Core) start() error {
 				if !ok || rawConf == "" {
 					return
 				}
-			cachedConf = patchMTU(rawConf)
-			configEmitted = true
+				if configEmitted {
+					continue
+				}
+				cachedConf = patchMTU(rawConf, c.cfg.MTU)
+				configEmitted = true
 
 				// Вычитываем все уже накопившиеся IP TURN-серверов
 				for {
@@ -390,7 +423,7 @@ func (c *Core) start() error {
 				prevWaitSpawn = chS
 			}
 
-			ids := make([]int, workersPerGroup)
+			ids := make([]int, wPerGroup)
 			for i := range ids {
 				ids[i] = workerIDCounter
 				workerIDCounter++
@@ -480,16 +513,25 @@ func (c *Core) getCaptchaMode() string {
 	return mode
 }
 
-func patchMTU(conf string) string {
-	if strings.Contains(conf, "MTU =") {
-		return conf
+func patchMTU(conf string, mtu int) string {
+	if mtu <= 0 {
+		mtu = 1280
 	}
+	mtuLine := fmt.Sprintf("MTU = %d", mtu)
 	lines := strings.Split(conf, "\n")
 	var out []string
+	hasMTU := false
 	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "MTU") {
+			out = append(out, mtuLine)
+			hasMTU = true
+			continue
+		}
 		out = append(out, line)
-		if strings.TrimSpace(line) == "[Interface]" {
-			out = append(out, "MTU = 1280")
+		if trimmed == "[Interface]" && !hasMTU {
+			out = append(out, mtuLine)
+			hasMTU = true
 		}
 	}
 	return strings.Join(out, "\n")

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"runtime"
-	"strconv"
 	"sync"
 	"time"
 
@@ -59,9 +58,15 @@ func (b *Bridge) Connect(params ConnectParams) error {
 		return fmt.Errorf("нет хешей VK")
 	}
 
+	settings := b.store.LoadSettings()
+
 	workers := params.Workers
 	if workers <= 0 {
-		workers = 24
+		wph := settings.WorkersPerHash
+		if wph <= 0 {
+			wph = 9
+		}
+		workers = len(hashes) * wph
 	}
 
 	deviceID := params.DeviceID
@@ -70,15 +75,20 @@ func (b *Bridge) Connect(params ConnectParams) error {
 	}
 
 	cfg := core.Config{
-		PeerAddr:    params.PeerAddr,
-		Password:    params.Password,
-		Hashes:      hashes,
-		DeviceID:    deviceID,
-		Workers:     workers,
-		CaptchaMode: params.CaptchaMode,
-		ObfsMode:    params.ObfsMode,
-		Fingerprint: params.Fingerprint,
-		TurnTCP:     params.TurnTCP,
+		PeerAddr:             params.PeerAddr,
+		Password:             params.Password,
+		Hashes:               hashes,
+		DeviceID:             deviceID,
+		Workers:              workers,
+		CaptchaMode:          params.CaptchaMode,
+		ObfsMode:             params.ObfsMode,
+		Fingerprint:          params.Fingerprint,
+		TurnTCP:              params.TurnTCP,
+		MTU:                  settings.MTU,
+		WorkersPerHash:       settings.WorkersPerHash,
+		BlacklistTTL:         settings.BlacklistTTL,
+		KeepaliveInterval:    settings.KeepaliveInterval,
+		HandshakeConcurrency: settings.HandshakeConcurrency,
 	}
 
 	c := core.New(cfg)
@@ -273,6 +283,13 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 	if runtime.GOOS != "windows" {
 		return
 	}
+
+	// Проверяем настройку автопереподключения
+	settings := b.store.LoadSettings()
+	if !settings.AutoAdapterReconnect {
+		return
+	}
+
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
@@ -295,7 +312,12 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 				return
 			}
 
-			gw, metric := defaultGatewayWindows()
+			// Если настройку отключили на лету
+			if !b.store.LoadSettings().AutoAdapterReconnect {
+				return
+			}
+
+			gw, _ := defaultGatewayWindows()
 			if gw == "" {
 				// Временный обрыв сети (адаптер отключается). Ждём появления нового.
 				continue
@@ -306,11 +328,9 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 			physGW := w.physGW
 			w.stateMu.Unlock()
 
-			mVal, _ := strconv.Atoi(metric)
-			// Если шлюз сменился (например, 10.123.x.x -> 192.168.x.x)
-			// или Windows DHCP пересоздал маршрут с низкой метрикой (< 1000):
-			if physGW != "" && (gw != physGW || (mVal > 0 && mVal < 1000)) {
-				log.Printf("[СЕТЬ] Обнаружена смена сетевого адаптера/шлюза (%s -> %s, метрика %s). Автоматическое переподключение...", physGW, gw, metric)
+			// Если физический шлюз сменился (например, 10.123.x.x -> 192.168.x.x при переходе с USB-модема на Wi-Fi):
+			if physGW != "" && gw != physGW {
+				log.Printf("[СЕТЬ] Обнаружена смена сетевого адаптера/шлюза (%s -> %s). Автоматическое переподключение...", physGW, gw)
 				b.onEvent("log", "WARN", fmt.Sprintf("[СЕТЬ] Смена адаптера (%s -> %s). Переподключение...", physGW, gw))
 
 				b.mu.Lock()

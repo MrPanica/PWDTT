@@ -19,6 +19,12 @@ export namespace backend {
 	    vkUserId?: number;
 	    vkUserName?: string;
 	    vkClientId?: string;
+	    mtu?: number;
+	    workersPerHash?: number;
+	    blacklistTtl?: number;
+	    keepaliveInterval?: number;
+	    handshakeConcurrency?: number;
+	    autoAdapterReconnect: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -44,6 +50,12 @@ export namespace backend {
 	        this.vkUserId = source["vkUserId"];
 	        this.vkUserName = source["vkUserName"];
 	        this.vkClientId = source["vkClientId"];
+	        this.mtu = source["mtu"];
+	        this.workersPerHash = source["workersPerHash"];
+	        this.blacklistTtl = source["blacklistTtl"];
+	        this.keepaliveInterval = source["keepaliveInterval"];
+	        this.handshakeConcurrency = source["handshakeConcurrency"];
+	        this.autoAdapterReconnect = source["autoAdapterReconnect"];
 	    }
 	}
 	export class ConnectParams {

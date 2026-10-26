@@ -45,5 +45,11 @@ type AppSettings struct {
 	VKToken        string   `json:"vkToken,omitempty"`        // сохранённый токен VK для автогенерации звонков
 	VKUserID       int64    `json:"vkUserId,omitempty"`       // ID пользователя VK
 	VKUserName     string   `json:"vkUserName,omitempty"`     // имя пользователя VK
-	VKClientID     string   `json:"vkClientId,omitempty"`     // ID приложения VK (по умолчанию 7799655 — VK Звонки)
+	VKClientID           string   `json:"vkClientId,omitempty"`     // ID приложения VK (по умолчанию 7799655 — VK Звонки)
+	MTU                  int      `json:"mtu,omitempty"`                  // MTU туннеля (по умолчанию 1280)
+	WorkersPerHash       int      `json:"workersPerHash,omitempty"`       // воркеров на один хэш (по умолчанию 9)
+	BlacklistTTL         int      `json:"blacklistTtl,omitempty"`         // длительность бана сбойного узла в сек (по умолчанию 60)
+	KeepaliveInterval    int      `json:"keepaliveInterval,omitempty"`    // интервал keepalive в сек (по умолчанию 15)
+	HandshakeConcurrency int      `json:"handshakeConcurrency,omitempty"` // одновременных рукопожатий DTLS (по умолчанию 3)
+	AutoAdapterReconnect bool     `json:"autoAdapterReconnect"`           // авто-переподключение при смене адаптера (Wi-Fi/USB)
 }

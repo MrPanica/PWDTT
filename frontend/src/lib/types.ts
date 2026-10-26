@@ -29,6 +29,12 @@ export interface AppSettings {
   vkUserId?: number;
   vkUserName?: string;
   vkClientId?: string;
+  mtu?: number;
+  workersPerHash?: number;
+  blacklistTtl?: number;
+  keepaliveInterval?: number;
+  handshakeConcurrency?: number;
+  autoAdapterReconnect?: boolean;
 }
 
 export interface VKProfileInfo {
@@ -93,4 +99,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     'rutube.ru', '*.rutube.ru', 'kinopoisk.ru', '2gis.ru', 'hh.ru', 'selectel.ru'
   ],
   vkClientId: '7799655',
+  mtu: 1280,
+  workersPerHash: 9,
+  blacklistTtl: 60,
+  keepaliveInterval: 15,
+  handshakeConcurrency: 3,
+  autoAdapterReconnect: true,
 };

@@ -26,7 +26,36 @@ const (
 	keepaliveInterval  = 15 * time.Second
 )
 
-var handshakeSem = make(chan struct{}, 3)
+var (
+	handshakeSemMu sync.Mutex
+	handshakeSem   = make(chan struct{}, 3)
+)
+
+func SetHandshakeConcurrency(n int) {
+	if n <= 0 {
+		n = 3
+	}
+	handshakeSemMu.Lock()
+	defer handshakeSemMu.Unlock()
+	handshakeSem = make(chan struct{}, n)
+}
+
+var currentKeepaliveInterval atomic.Int64
+
+func SetKeepaliveInterval(secs int) {
+	if secs <= 0 {
+		secs = 15
+	}
+	currentKeepaliveInterval.Store(int64(secs))
+}
+
+func getKeepaliveInterval() time.Duration {
+	s := currentKeepaliveInterval.Load()
+	if s <= 0 {
+		return 15 * time.Second
+	}
+	return time.Duration(s) * time.Second
+}
 
 type connectedUDPConn struct{ *net.UDPConn }
 
@@ -478,7 +507,7 @@ func RunSession(
 
 	go func() {
 		defer proxyWg.Done()
-		t := time.NewTicker(keepaliveInterval)
+		t := time.NewTicker(getKeepaliveInterval())
 		defer t.Stop()
 		ping := []byte{keepaliveByte}
 		for {

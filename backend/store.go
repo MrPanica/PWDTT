@@ -68,7 +68,13 @@ func (s *Store) LoadSettings() AppSettings {
 		RoutingMode:    "rule",
 		DirectRuSuffix: true,
 		DirectDomains:  defaultDirectDomains,
-		VKClientID:     "7799655",
+		VKClientID:           "7799655",
+		MTU:                  1280,
+		WorkersPerHash:       9,
+		BlacklistTTL:         60,
+		KeepaliveInterval:    15,
+		HandshakeConcurrency: 3,
+		AutoAdapterReconnect: true,
 	}
 	data, err := os.ReadFile(filepath.Join(s.baseDir, "config.json"))
 	if err != nil {
@@ -99,6 +105,24 @@ func (s *Store) LoadSettings() AppSettings {
 	}
 	if settings.VKClientID == "" {
 		settings.VKClientID = "7799655"
+	}
+	if settings.MTU <= 0 {
+		settings.MTU = 1280
+	}
+	if settings.WorkersPerHash <= 0 {
+		settings.WorkersPerHash = 9
+	}
+	if settings.BlacklistTTL <= 0 {
+		settings.BlacklistTTL = 60
+	}
+	if settings.KeepaliveInterval <= 0 {
+		settings.KeepaliveInterval = 15
+	}
+	if settings.HandshakeConcurrency <= 0 {
+		settings.HandshakeConcurrency = 3
+	}
+	if !strings.Contains(string(data), "\"autoAdapterReconnect\"") {
+		settings.AutoAdapterReconnect = true
 	}
 	return settings
 }

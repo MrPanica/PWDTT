@@ -332,7 +332,8 @@ export default function Connect() {
     tunnelStore.set('connecting');
     logStore.clear();
     try {
-      const workers = cur.power || Math.max(9, hashes.length * 9);
+      const wph = settingsStore.get().workersPerHash || 9;
+      const workers = cur.power || Math.max(wph, hashes.length * wph);
       await WailsConnect({
         peerAddr: cur.host,
         password: cur.password,
