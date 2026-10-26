@@ -17,8 +17,8 @@ const (
 	// maxAttemptsPerAddress — сколько раз пробуем один адрес, прежде чем забанить
 	maxAttemptsPerAddress = 3
 
-	// sleepWhenAllBanned — сколько спим, если все адреса забанены
-	sleepWhenAllBanned = 60 * time.Second
+	// sleepWhenAllBanned — сколько спим, если все адреса забанены (5 секунд для быстрого восстановления)
+	sleepWhenAllBanned = 5 * time.Second
 
 	// sleepAfterAddressDead — спим после того как адрес умер (перед переходом к следующему)
 	sleepAfterAddressDead = 500 * time.Millisecond
@@ -315,11 +315,21 @@ func WorkerGroup(
 
 					switch sessErr.Type {
 
+					case SessionErrorNetworkDown:
+						// Локальный сбой сети (Wi-Fi мигнул, DHCP, адаптер) — не баним TURN-сервер!
+						log.Printf("[ВОРКЕР #%d] Локальный сбой сети: %v (ожидание сети...)", wid, sessErr.Err)
+						select {
+						case <-time.After(1 * time.Second):
+						case <-ctx.Done():
+							return
+						}
+						continue
+
 					case SessionErrorAddressDead:
 						// Адрес мёртв — баним и пробуем следующий
 						if sessErr.Address != "" {
 							GlobalBlacklist.Ban(sessErr.Address)
-							log.Printf("[ВОРКЕР #%d] TURN-адрес %s забанен на 5 минут", wid, sessErr.Address)
+							log.Printf("[ВОРКЕР #%d] TURN-адрес %s временно заблокирован", wid, sessErr.Address)
 						}
 						relayOffset++
 						addressAttempts = 0

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -481,14 +482,16 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 		_ = runCmdWindows("netsh", "interface", "ipv6", "add", "route", "::/0", wgIface, "metric=1")
 	}
 
-	// Get physical gateway and exact original metric, then raise metric so WG takes priority
+	// Get physical gateway
 	gw, metric := defaultGatewayWindows()
 	logf(fmt.Sprintf("Default gateway: %s (metric %s)", gw, metric))
 	if gw != "" {
-		// Save original gateway and metric for precise restore on teardown
 		w.physGW = gw
-		w.physMetric = metric
-		_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", gw, "metric", "9999")
+		// Если метрика завышена (от старых запусков или сбоев), сбрасываем её в норму
+		if mVal, _ := strconv.Atoi(metric); mVal >= 1000 {
+			_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", gw, "metric", "35")
+			logf(fmt.Sprintf("Сброшена завышенная метрика физического шлюза %s (%s -> 35)", gw, metric))
+		}
 	}
 
 	// Exclude routes — VK IPs, TURN IPs, and user custom bypass CIDRs go via physical gateway
@@ -513,6 +516,19 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 			}
 		}
 
+		// DNS серверы (включая 77.88.8.8, 1.1.1.1 и пользовательские) всегда исключаем
+		// через физический шлюз, чтобы DNS резолв работал напрямую даже при сбоях туннеля
+		defaultDNS := []string{"77.88.8.8", "77.88.8.1", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4"}
+		for _, d := range defaultDNS {
+			excludes = append(excludes, d+"/32")
+		}
+		for _, d := range opts.DNSServers {
+			d = strings.TrimSpace(d)
+			if ip := net.ParseIP(d); ip != nil && ip.To4() != nil {
+				excludes = append(excludes, ip.String()+"/32")
+			}
+		}
+
 		// Reconcile: динамически удаляем любые старые/зависшие маршруты, которых нет в текущем excludes
 		cleanupStaleExcludeRoutesWindows(logf, excludes)
 
@@ -529,6 +545,18 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	// Add AllowedIPs routes via the WG interface
 	var tunnelRoutes []string
 	for _, cidr := range allowedIPs {
+		if cidr == "0.0.0.0/0" {
+			// Разбиваем 0.0.0.0/0 на 0.0.0.0/1 и 128.0.0.0/1 (стандарт wg-quick).
+			// Префикс /1 всегда выигрывает у 0.0.0.0/0 физического шлюза,
+			// благодаря чему не требуется менять метрику физического шлюза и не рвутся сокеты Windows!
+			for _, half := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
+				if err := runCmdWindows("netsh", "interface", "ip", "add", "route", half, wgIface); err != nil {
+					logf(fmt.Sprintf("netsh add route %s failed: %v", half, err))
+				}
+				tunnelRoutes = append(tunnelRoutes, half)
+			}
+			continue
+		}
 		if err := runCmdWindows("netsh", "interface", "ip", "add", "route", cidr, wgIface); err != nil {
 			logf(fmt.Sprintf("netsh add route %s failed: %v", cidr, err))
 		}
@@ -551,16 +579,8 @@ func (w *WG) teardownWindowsLocked() {
 		return
 	}
 
-	// Restore physical gateway metric (must happen BEFORE closing WG device)
-	if w.physGW != "" {
-		metric := w.physMetric
-		if metric == "" {
-			metric = "35"
-		}
-		_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", w.physGW, "metric", metric)
-		w.physGW = ""
-		w.physMetric = ""
-	}
+	w.physGW = ""
+	w.physMetric = ""
 
 	// Delete exclude routes
 	for _, cidr := range w.activeExcludeRoutes {

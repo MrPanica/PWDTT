@@ -96,7 +96,25 @@ const (
 	SessionErrorAuth SessionErrorType = "AUTH"
 	// FATAL — невосстановимая ошибка (FATAL_AUTH, хеш мёртв и т.д.)
 	SessionErrorFatal SessionErrorType = "FATAL"
+	// NETWORK_DOWN — локальный сбой сети (Wi-Fi мигнул, DHCP). Сервер НЕ банится!
+	SessionErrorNetworkDown SessionErrorType = "NETWORK_DOWN"
 )
+
+func isLocalNetworkError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "unreachable network") ||
+		strings.Contains(s, "network is unreachable") ||
+		strings.Contains(s, "network is down") ||
+		strings.Contains(s, "no route to host") ||
+		strings.Contains(s, "invalid argument") ||
+		strings.Contains(s, "connection was aborted") ||
+		strings.Contains(s, "connection reset by peer") ||
+		strings.Contains(s, "wsasend") ||
+		strings.Contains(s, "wsarecv")
+}
 
 // SessionError — структурированная ошибка сессии
 type SessionError struct {
@@ -161,8 +179,12 @@ func RunSession(
 
 	turnConn, err := dialTURNConn(turnAddrResolved, tp.TCPTransport)
 	if err != nil {
+		errType := SessionErrorAddressDead
+		if isLocalNetworkError(err) {
+			errType = SessionErrorNetworkDown
+		}
 		return false, &SessionError{
-			Type:    SessionErrorAddressDead,
+			Type:    errType,
 			Address: turnAddr,
 			Err:     err,
 		}
@@ -201,8 +223,12 @@ func RunSession(
 	defer tc.Close()
 
 	if err = tc.Listen(); err != nil {
+		errType := SessionErrorAddressDead
+		if isLocalNetworkError(err) {
+			errType = SessionErrorNetworkDown
+		}
 		return false, &SessionError{
-			Type:    SessionErrorAddressDead,
+			Type:    errType,
 			Address: turnAddr,
 			Err:     fmt.Errorf("TURN Listen: %w", err),
 		}
@@ -235,13 +261,19 @@ func RunSession(
 			}
 		}
 
-		// Квота, unreachable, timeout — всё это "адрес мёртв"
+		if isLocalNetworkError(err) {
+			return false, &SessionError{
+				Type:    SessionErrorNetworkDown,
+				Address: turnAddr,
+				Err:     fmt.Errorf("TURN Allocate: %w", err),
+			}
+		}
+
+		// Квота, серверный timeout — адрес мёртв
 		if strings.Contains(errLower, "quota") ||
 			strings.Contains(errLower, "486") ||
-			strings.Contains(errLower, "unreachable") ||
 			strings.Contains(errLower, "timeout") ||
-			strings.Contains(errLower, "connection refused") ||
-			strings.Contains(errLower, "no route to host") {
+			strings.Contains(errLower, "connection refused") {
 			return false, &SessionError{
 				Type:    SessionErrorAddressDead,
 				Address: turnAddr,
@@ -266,8 +298,12 @@ func RunSession(
 	// failure is hidden inside the relay-writing goroutine and looks like a DTLS
 	// or password timeout.
 	if err = tc.CreatePermission(peer); err != nil {
+		errType := SessionErrorAddressDead
+		if isLocalNetworkError(err) {
+			errType = SessionErrorNetworkDown
+		}
 		return false, &SessionError{
-			Type:    SessionErrorAddressDead,
+			Type:    errType,
 			Address: turnAddr,
 			Err:     fmt.Errorf("TURN CreatePermission для %s: %w", peer, err),
 		}
@@ -430,6 +466,13 @@ func RunSession(
 	<-handshakeSem
 
 	if err != nil {
+		if isLocalNetworkError(err) {
+			return false, &SessionError{
+				Type:    SessionErrorNetworkDown,
+				Address: turnAddr,
+				Err:     fmt.Errorf("DTLS хендшейк: %w", err),
+			}
+		}
 		errStr := strings.ToLower(err.Error())
 		if strings.Contains(errStr, "deadline") || strings.Contains(errStr, "timeout") {
 			if !firstWireRead.Load() {
