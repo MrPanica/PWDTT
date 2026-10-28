@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type React from 'react';
-import { IconCircleHalf2, IconHash, IconEye, IconEyeOff, IconX } from '@tabler/icons-react';
+import { IconCircleHalf2, IconHash, IconEye, IconEyeOff, IconX, IconQrcode } from '@tabler/icons-react';
 import type { Server } from '../lib/types';
 import Hash from './Hash';
+import ExportQrModal from './ExportQrModal';
 import { SaveProfile, DeleteProfile } from '../../wailsjs/go/backend/App';
 import { toastStore } from '../lib/stores/toastStore';
 
@@ -26,6 +27,7 @@ export default function EditServer({ server, onClose, onSave, onDelete }: Props)
     server.hashes ?? ['', '', '', '']
   );
   const [hashOpen, setHashOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const filledHashes = hashes.filter(h => h.trim()).length;
   const powerMax = Math.max(9, filledHashes * 27);
@@ -142,14 +144,27 @@ export default function EditServer({ server, onClose, onSave, onDelete }: Props)
             />
           </div>
 
-          <button
-            type="button"
-            className="es-hash-btn"
-            onClick={() => setHashOpen(true)}
-          >
-            <IconHash stroke={2} size={16} />
-            Хеши ({filledHashes}/4)
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="es-hash-btn"
+              style={{ flex: 1 }}
+              onClick={() => setHashOpen(true)}
+            >
+              <IconHash stroke={2} size={16} />
+              Хеши ({filledHashes}/4)
+            </button>
+            <button
+              type="button"
+              className="es-hash-btn"
+              style={{ flex: 1 }}
+              onClick={() => setQrOpen(true)}
+              title="Экспорт настроек сервера на телефон"
+            >
+              <IconQrcode stroke={2} size={16} />
+              QR на телефон
+            </button>
+          </div>
 
           <div className="es-btn-row">
             <button type="button" className="es-btn es-btn--save" onClick={handleSave} disabled={!name.trim() || !serverIp.trim() || saving}>
@@ -164,6 +179,16 @@ export default function EditServer({ server, onClose, onSave, onDelete }: Props)
           hashes={hashes}
           onClose={() => setHashOpen(false)}
           onSave={handleHashSave}
+        />
+      )}
+      {qrOpen && (
+        <ExportQrModal
+          name={name.trim() || 'Сервер'}
+          host={`${serverIp.trim()}:${serverPort.trim() || '56000'}`}
+          password={password}
+          hashes={hashes}
+          power={power}
+          onClose={() => setQrOpen(false)}
         />
       )}
     </>
