@@ -7,6 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -192,4 +195,109 @@ func extractHashFromJoinLink(link string) string {
 		return strings.Trim(hash, "/")
 	}
 	return link
+}
+
+type cdpTarget struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	URL   string `json:"url"`
+	Type  string `json:"type"`
+}
+
+// FindBrowserExecutable ищет установленный Edge или Chrome для открытия окна авторизации в app-mode.
+func FindBrowserExecutable() string {
+	candidates := []string{
+		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
+		`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
+	}
+	for _, p := range candidates {
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+// InAppVKAuth запускает изолированное окно авторизации VK (app-mode) и перехватывает access_token.
+func InAppVKAuth(ctx context.Context, clientID string, dataDir string) (string, error) {
+	browserPath := FindBrowserExecutable()
+	if browserPath == "" {
+		return "", fmt.Errorf("браузер Edge или Chrome не найден для встроенной авторизации")
+	}
+
+	authURL := GetVKAuthURL(clientID)
+	debugPort := 19222
+	profileDir := filepath.Join(dataDir, "vk_auth_profile")
+	_ = os.MkdirAll(profileDir, 0700)
+
+	args := []string{
+		fmt.Sprintf("--app=%s", authURL),
+		fmt.Sprintf("--remote-debugging-port=%d", debugPort),
+		fmt.Sprintf("--user-data-dir=%s", profileDir),
+		"--window-size=520,680",
+		"--no-first-run",
+		"--no-default-browser-check",
+	}
+
+	cmd := exec.Command(browserPath, args...)
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("запуск окна авторизации: %w", err)
+	}
+
+	processExited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(processExited)
+	}()
+
+	defer func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	}()
+
+	client := &http.Client{Timeout: 800 * time.Millisecond}
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+
+	endpoint := fmt.Sprintf("http://127.0.0.1:%d/json", debugPort)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-processExited:
+			return "", fmt.Errorf("окно авторизации было закрыто")
+		case <-ticker.C:
+			req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
+			if err != nil {
+				continue
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				continue
+			}
+			body, err := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if err != nil {
+				continue
+			}
+
+			var targets []cdpTarget
+			if err := json.Unmarshal(body, &targets); err != nil {
+				continue
+			}
+
+			for _, t := range targets {
+				if strings.Contains(t.URL, "access_token=") {
+					token := ExtractVKToken(t.URL)
+					if token != "" {
+						return token, nil
+					}
+				}
+			}
+		}
+	}
 }

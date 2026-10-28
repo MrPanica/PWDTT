@@ -158,6 +158,10 @@ export function Shutdown(arg1) {
   return window['go']['backend']['App']['Shutdown'](arg1);
 }
 
+export function StartInAppVKAuth() {
+  return window['go']['backend']['App']['StartInAppVKAuth']();
+}
+
 export function Startup(arg1) {
   return window['go']['backend']['App']['Startup'](arg1);
 }

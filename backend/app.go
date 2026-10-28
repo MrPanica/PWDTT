@@ -225,6 +225,20 @@ func (a *App) SetVKClientID(id string) error {
 	return a.store.SaveSettings(settings)
 }
 
+// StartInAppVKAuth открывает встроенное окно авторизации VK (app-mode) и возвращает авторизованный профиль.
+func (a *App) StartInAppVKAuth() (*VKProfileInfo, error) {
+	settings := a.store.LoadSettings()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	token, err := InAppVKAuth(ctx, settings.VKClientID, a.store.baseDir)
+	if err != nil {
+		return nil, err
+	}
+
+	return a.LoginVK(token)
+}
+
 func (a *App) LoginVK(tokenOrURL string) (*VKProfileInfo, error) {
 	token := ExtractVKToken(tokenOrURL)
 	if token == "" {

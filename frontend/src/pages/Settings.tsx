@@ -5,6 +5,7 @@ import {
   IconBug,
   IconAlertTriangle,
   IconExternalLink,
+  IconBrandVk,
 } from '@tabler/icons-react';
 import { settingsStore } from '../lib/store';
 import type { AppSettings } from '../lib/types';
@@ -26,6 +27,7 @@ import {
   SetProxyPort,
   SetBypassRuSites,
   GetVKAuthURL,
+  StartInAppVKAuth,
   LoginVK,
   GetVKStatus,
   LogoutVK,
@@ -47,6 +49,7 @@ export default function Settings() {
   const [showObfsModal, setShowObfsModal] = useState(false);
   const [pendingObfsMode, setPendingObfsMode] = useState<'audio' | 'video'>('audio');
   const [vkInput, setVkInput] = useState('');
+  const [showManualVk, setShowManualVk] = useState(false);
   const [vkLoading, setVkLoading] = useState(false);
   const [vkStatus, setVkStatus] = useState<{ authorized: boolean; userName?: string; userId?: number }>({ authorized: false });
   const [vkMode, setVkMode] = useState<'vkcalls' | 'kate' | 'custom'>(() => {
@@ -202,6 +205,37 @@ export default function Settings() {
     const trimmed = val.trim();
     update('vkClientId', trimmed);
     SetVKClientID(trimmed);
+  };
+
+  const handleInAppVKAuth = async () => {
+    try {
+      let targetId = '7799655';
+      if (vkMode === 'kate') {
+        targetId = '2685278';
+      } else if (vkMode === 'custom') {
+        targetId = customVkClientId.trim() || settings.vkClientId?.trim() || '';
+        if (!targetId) {
+          toastStore.show('Укажите ID приложения ВКонтакте', 3500);
+          return;
+        }
+      }
+      await SetVKClientID(targetId);
+      update('vkClientId', targetId);
+
+      setVkLoading(true);
+      toastStore.show('Открыто окно авторизации VK...', 3500);
+      const res = await StartInAppVKAuth();
+      if (res && res.authorized) {
+        setVkStatus(res);
+        setVkInput('');
+        toastStore.show(`Вход выполнен: ${res.userName || 'OK'}`, 4000);
+      }
+    } catch (e: any) {
+      const msg = e?.message || String(e);
+      toastStore.show(`Ошибка входа: ${msg}`, 4000);
+    } finally {
+      setVkLoading(false);
+    }
   };
 
   const handleOpenVKAuth = async () => {
@@ -487,34 +521,76 @@ export default function Settings() {
                   )}
 
                   {!vkStatus.authorized ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <button
                         type="button"
                         className="st-action"
-                        style={{ background: 'var(--accent)', color: 'var(--accent-fg)', borderColor: 'transparent' }}
-                        onClick={handleOpenVKAuth}
+                        style={{
+                          background: '#2787f5',
+                          color: '#ffffff',
+                          borderColor: 'transparent',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                          fontWeight: 600,
+                        }}
+                        onClick={handleInAppVKAuth}
+                        disabled={vkLoading}
+                        title="Авторизоваться через VK прямо в приложении без копирования ссылок"
                       >
-                        <IconExternalLink size={14} />
-                        Открыть страницу входа VK
+                        <IconBrandVk size={18} />
+                        {vkLoading ? 'Ожидание авторизации...' : 'Войти через VK (в приложении)'}
                       </button>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <input
-                          type="text"
-                          className="st-input"
-                          placeholder="Вставьте ссылку из браузера или токен"
-                          value={vkInput}
-                          onChange={e => setVkInput(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
+
+                      <div style={{ display: 'flex', justifyContent: 'center' }}>
                         <button
                           type="button"
-                          className="st-seg-btn st-seg-btn--active"
-                          onClick={handleConfirmVKLogin}
-                          disabled={vkLoading}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--text-4)',
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                          onClick={() => setShowManualVk(v => !v)}
                         >
-                          {vkLoading ? '...' : 'OK'}
+                          {showManualVk ? 'Скрыть ручной ввод токена' : 'Ручной ввод ссылки / токена'}
                         </button>
                       </div>
+
+                      {showManualVk && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '4px' }}>
+                          <button
+                            type="button"
+                            className="st-action"
+                            style={{ background: 'var(--surface-2)', color: 'var(--text)' }}
+                            onClick={handleOpenVKAuth}
+                          >
+                            <IconExternalLink size={14} />
+                            Открыть в браузере
+                          </button>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <input
+                              type="text"
+                              className="st-input"
+                              placeholder="Вставьте ссылку из браузера или токен"
+                              value={vkInput}
+                              onChange={e => setVkInput(e.target.value)}
+                              style={{ flex: 1, marginBottom: 0 }}
+                            />
+                            <button
+                              type="button"
+                              className="st-seg-btn st-seg-btn--active"
+                              onClick={handleConfirmVKLogin}
+                              disabled={vkLoading}
+                            >
+                              {vkLoading ? '...' : 'OK'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

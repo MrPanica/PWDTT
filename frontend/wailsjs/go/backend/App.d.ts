@@ -81,4 +81,6 @@ export function SetVKClientID(arg1:string):Promise<void>;
 
 export function Shutdown(arg1:context.Context):Promise<void>;
 
+export function StartInAppVKAuth():Promise<backend.VKProfileInfo>;
+
 export function Startup(arg1:context.Context):Promise<void>;

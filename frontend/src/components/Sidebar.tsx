@@ -10,11 +10,14 @@ import {
 } from '@tabler/icons-react';
 import { themeStore } from '../lib/stores/themeStore';
 
-const NAV = [
+const NAV_TOP = [
   { path: '/', icon: <IconPlugConnected stroke={2} size={22} />, title: 'Подключение' },
-  { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} />, title: 'Логи' },
   { path: '/connections', icon: <IconActivity stroke={2} size={22} />, title: 'Соединения' },
   { path: '/settings', icon: <IconSettings2 stroke={2} size={22} />, title: 'Настройки' },
+];
+
+const NAV_BOTTOM = [
+  { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} />, title: 'Логи' },
 ];
 
 const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
@@ -61,7 +64,7 @@ export default function Sidebar({ pathname: pathnameProp }: Props) {
       `}</style>
       <aside className="sidebar" onMouseMove={handleMouseMove}>
         <div className="sidebar-top">
-          {NAV.map(({ path, icon, title }) => (
+          {NAV_TOP.map(({ path, icon, title }) => (
             <button
               type="button"
               key={path}
@@ -75,6 +78,18 @@ export default function Sidebar({ pathname: pathnameProp }: Props) {
           ))}
         </div>
         <div className="sidebar-bottom">
+          {NAV_BOTTOM.map(({ path, icon, title }) => (
+            <button
+              type="button"
+              key={path}
+              className={`nav-btn${pathname === path ? ' nav-btn--active' : ''}`}
+              onClick={() => navigate(path)}
+              title={title}
+              aria-label={title}
+            >
+              {icon}
+            </button>
+          ))}
           <button type="button" className="theme-toggle" onClick={toggleTheme} title="Переключить тему" aria-label="Переключить тему">
             {theme === 'light' ? <IconMoon size={17} stroke={2} /> : <IconSun size={17} stroke={2} />}
           </button>
