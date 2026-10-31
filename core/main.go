@@ -67,9 +67,9 @@ type Config struct {
 	TurnTCP              bool     // использовать TCP транспорт
 	MTU                  int      // MTU туннеля (default 1280)
 	WorkersPerHash       int      // воркеров на один хэш (default 9)
-	BlacklistTTL         int      // длительность бана TURN в секундах (default 60)
+	BlacklistTTL         int      // длительность бана TURN в секундах (default 15)
 	KeepaliveInterval    int      // интервал keepalive в секундах (default 15)
-	HandshakeConcurrency int      // одновременных рукопожатий DTLS (default 3)
+	HandshakeConcurrency int      // одновременных рукопожатий DTLS (default 6)
 }
 
 // ═══════════════════════════════════════════════════
@@ -134,13 +134,13 @@ func New(cfg Config) *Core {
 		cfg.WorkersPerHash = 9
 	}
 	if cfg.BlacklistTTL <= 0 {
-		cfg.BlacklistTTL = 60
+		cfg.BlacklistTTL = 15
 	}
 	if cfg.KeepaliveInterval <= 0 {
 		cfg.KeepaliveInterval = 15
 	}
 	if cfg.HandshakeConcurrency <= 0 {
-		cfg.HandshakeConcurrency = 3
+		cfg.HandshakeConcurrency = 6
 	}
 	GlobalBlacklist.SetTTL(time.Duration(cfg.BlacklistTTL) * time.Second)
 	SetHandshakeConcurrency(cfg.HandshakeConcurrency)

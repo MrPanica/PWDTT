@@ -265,13 +265,19 @@ func WorkerGroup(
 				// failed relay instead of converging on urls[0].
 				turnAddr, ok := selectTurnURL(urls, wid, relayOffset, GlobalBlacklist.IsBanned)
 				if !ok {
-					log.Printf("[ВОРКЕР #%d] Все TURN-адреса забанены (всего %d), спим %v",
-						wid, len(urls), sleepWhenAllBanned)
-					select {
-					case <-time.After(sleepWhenAllBanned):
-					case <-ctx.Done():
+					// Fallback: если все адреса в блек-листе, не засыпаем намертво,
+					// а пробуем один из адресов, чтобы возобновить работу как только релей ответит
+					turnAddr, ok = selectTurnURL(urls, wid, relayOffset, func(string) bool { return false })
+					if !ok {
+						log.Printf("[ВОРКЕР #%d] Все TURN-адреса забанены (всего %d), спим %v",
+							wid, len(urls), sleepWhenAllBanned)
+						select {
+						case <-time.After(sleepWhenAllBanned):
+						case <-ctx.Done():
+						}
+						continue
 					}
-					continue
+					log.Printf("[ВОРКЕР #%d] Все TURN-адреса в бане, fallback на адрес %s", wid, turnAddr)
 				}
 
 				if turnAddr != lastTurnAddr {
@@ -326,10 +332,15 @@ func WorkerGroup(
 						continue
 
 					case SessionErrorAddressDead:
-						// Адрес мёртв — баним и пробуем следующий
+						// Сбой на адресе (relay молчит, отказ в соединении и т.д.)
 						if sessErr.Address != "" {
-							GlobalBlacklist.Ban(sessErr.Address)
-							log.Printf("[ВОРКЕР #%d] TURN-адрес %s временно заблокирован", wid, sessErr.Address)
+							if GlobalBlacklist.RecordFailure(sessErr.Address, maxAttemptsPerAddress) {
+								log.Printf("[ВОРКЕР #%d] TURN-адрес %s временно заблокирован после %d сбоев",
+									wid, sessErr.Address, maxAttemptsPerAddress)
+							} else {
+								log.Printf("[ВОРКЕР #%d] Сбой на TURN-адресе %s (ротация релея)",
+									wid, sessErr.Address)
+							}
 						}
 						relayOffset++
 						addressAttempts = 0

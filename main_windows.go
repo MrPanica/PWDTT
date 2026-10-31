@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"embed"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -41,44 +42,67 @@ var (
 )
 
 func startTray(ctx context.Context) {
-	go systray.Run(func() {
-		if trayStopping.Load() {
-			systray.Quit()
-			return
-		}
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		systray.Run(func() {
+			if trayStopping.Load() {
+				systray.Quit()
+				return
+			}
 
-		systray.SetIcon(trayIcon)
-		systray.SetTooltip("PWDTT")
-		systray.SetOnClick(func(systray.IMenu) { wailsruntime.WindowShow(ctx) })
-		systray.SetOnDClick(func(systray.IMenu) { wailsruntime.WindowShow(ctx) })
+			restore := func() {
+				wailsruntime.WindowUnminimise(ctx)
+				wailsruntime.WindowShow(ctx)
+			}
 
-		show := systray.AddMenuItem("Show PWDTT", "Restore PWDTT")
-		show.Click(func() { wailsruntime.WindowShow(ctx) })
-		systray.AddSeparator()
-		exit := systray.AddMenuItem("Exit", "Exit PWDTT")
-		exit.Click(func() { wailsruntime.Quit(ctx) })
+			systray.SetIcon(trayIcon)
+			systray.SetTooltip("PWDTT")
+			systray.SetOnClick(func(systray.IMenu) { restore() })
+			systray.SetOnDClick(func(systray.IMenu) { restore() })
+			systray.SetOnRClick(func(menu systray.IMenu) {
+				if menu != nil {
+					_ = menu.ShowMenu()
+				}
+			})
 
-		trayReady.Store(true)
-		go hideMinimisedWindow(ctx)
-	}, func() {
-		trayReady.Store(false)
-		trayExitOnce.Do(func() { close(trayExited) })
-		if !trayStopping.Load() {
-			wailsruntime.WindowShow(ctx)
-		}
-	})
+			show := systray.AddMenuItem("Show PWDTT", "Restore PWDTT")
+			show.Click(restore)
+			systray.AddSeparator()
+			exit := systray.AddMenuItem("Exit", "Exit PWDTT")
+			exit.Click(func() { wailsruntime.Quit(ctx) })
+
+			trayReady.Store(true)
+			go hideMinimisedWindow(ctx)
+		}, func() {
+			trayReady.Store(false)
+			trayExitOnce.Do(func() { close(trayExited) })
+			if !trayStopping.Load() {
+				wailsruntime.WindowUnminimise(ctx)
+				wailsruntime.WindowShow(ctx)
+			}
+		})
+	}()
 }
 
 func hideMinimisedWindow(ctx context.Context) {
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
+	var wasHidden bool
 	for {
 		select {
 		case <-trayStop:
 			return
 		case <-ticker.C:
-			if trayReady.Load() && wailsruntime.WindowIsMinimised(ctx) {
+			if !trayReady.Load() {
+				continue
+			}
+			isMin := wailsruntime.WindowIsMinimised(ctx)
+			if isMin && !wasHidden {
 				wailsruntime.WindowHide(ctx)
+				wasHidden = true
+			} else if !isMin && wasHidden {
+				wasHidden = false
 			}
 		}
 	}
@@ -117,6 +141,7 @@ func main() {
 			startTray(ctx)
 			go func() {
 				for range secondInstanceLaunch {
+					wailsruntime.WindowUnminimise(ctx)
 					wailsruntime.WindowShow(ctx)
 				}
 			}()

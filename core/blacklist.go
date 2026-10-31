@@ -9,16 +9,18 @@ import (
 // Если адрес вернул ошибку (486, unreachable, timeout и т.д.),
 // он блокируется на указанное время, чтобы не создавать лишнюю нагрузку.
 type TurnBlacklist struct {
-	mu    sync.RWMutex
-	bans  map[string]time.Time // addr -> banUntil
-	ttl   time.Duration        // время блокировки
+	mu       sync.RWMutex
+	bans     map[string]time.Time // addr -> banUntil
+	failures map[string]int       // addr -> consecutive failure count
+	ttl      time.Duration        // время блокировки
 }
 
 // NewTurnBlacklist создает новый блек-лист с заданным TTL.
 func NewTurnBlacklist(ttl time.Duration) *TurnBlacklist {
 	return &TurnBlacklist{
-		bans: make(map[string]time.Time),
-		ttl:  ttl,
+		bans:     make(map[string]time.Time),
+		failures: make(map[string]int),
+		ttl:      ttl,
 	}
 }
 
@@ -44,12 +46,35 @@ func (b *TurnBlacklist) IsBanned(addr string) bool {
 	return true
 }
 
+// RecordFailure увеличивает счетчик сбоев для адреса.
+// Если количество сбоев достигло threshold, адрес банится на TTL и возвращается true.
+func (b *TurnBlacklist) RecordFailure(addr string, threshold int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.failures[addr]++
+	if b.failures[addr] >= threshold {
+		b.bans[addr] = time.Now().Add(b.ttl)
+		delete(b.failures, addr)
+		return true
+	}
+	return false
+}
+
 // Ban добавляет адрес в блек-лист на TTL.
 // Если адрес уже забанен — продлевает бан.
 func (b *TurnBlacklist) Ban(addr string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.bans[addr] = time.Now().Add(b.ttl)
+	delete(b.failures, addr)
+}
+
+// Unban удаляет адрес из блек-листа и сбрасывает счетчик сбоев.
+func (b *TurnBlacklist) Unban(addr string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.bans, addr)
+	delete(b.failures, addr)
 }
 
 // Clear сбрасывает весь блек-лист (для тестов или форсированного сброса).
@@ -57,10 +82,10 @@ func (b *TurnBlacklist) Clear() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.bans = make(map[string]time.Time)
+	b.failures = make(map[string]int)
 }
 
 // Len возвращает количество забаненных адресов
-
 func (b *TurnBlacklist) Len() int {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -86,5 +111,5 @@ func (b *TurnBlacklist) SetTTL(ttl time.Duration) {
 	b.ttl = ttl
 }
 
-// TTL = 60 секунд по умолчанию
-var GlobalBlacklist = NewTurnBlacklist(60 * time.Second)
+// TTL = 15 секунд по умолчанию
+var GlobalBlacklist = NewTurnBlacklist(15 * time.Second)

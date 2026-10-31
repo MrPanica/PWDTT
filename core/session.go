@@ -497,6 +497,7 @@ func RunSession(
 		}
 	}
 	log.Printf("[ВОРКЕР #%d] [DTLS] Соединение установлено ✓", sessionID)
+	GlobalBlacklist.Unban(turnAddr)
 
 	stats.ActiveConnections.Add(1)
 	defer stats.ActiveConnections.Add(-1)
