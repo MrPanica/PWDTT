@@ -78,6 +78,14 @@ func (d *Dispatcher) Shutdown() {
 	d.wg.Wait()
 }
 
+// ActiveCount возвращает текущее количество зарегистрированных воркеров.
+func (d *Dispatcher) ActiveCount() int {
+	if ptr := d.workers.Load(); ptr != nil {
+		return len(*ptr)
+	}
+	return 0
+}
+
 func (d *Dispatcher) Register(w *WorkerSlot) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

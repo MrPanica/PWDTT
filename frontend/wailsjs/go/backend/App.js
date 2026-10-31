@@ -10,6 +10,10 @@ export function CheckUpdate() {
   return window['go']['backend']['App']['CheckUpdate']();
 }
 
+export function CheckVKHashes(arg1) {
+  return window['go']['backend']['App']['CheckVKHashes'](arg1);
+}
+
 export function Connect(arg1) {
   return window['go']['backend']['App']['Connect'](arg1);
 }

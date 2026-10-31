@@ -260,3 +260,24 @@ export namespace backend {
 
 }
 
+export namespace core {
+	
+	export class HashCheckResult {
+	    hash: string;
+	    status: string;
+	    message?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HashCheckResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hash = source["hash"];
+	        this.status = source["status"];
+	        this.message = source["message"];
+	    }
+	}
+
+}
+

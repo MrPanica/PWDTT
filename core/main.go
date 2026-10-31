@@ -362,7 +362,53 @@ func (c *Core) start() error {
 					continue
 				}
 				cachedConf = patchMTU(rawConf, c.cfg.MTU)
-				configEmitted = true
+
+				// Ожидаем кворума воркеров (не менее половины целевых воркеров или макс. 4 сек),
+				// чтобы все группы успели запросить креды VK и открыть порты TURN
+				// до того, как системные маршруты перехватят трафик Windows.
+				targetWorkers := numGroups * wPerGroup
+				quorum := targetWorkers / 2
+				if quorum < 1 {
+					quorum = 1
+				}
+
+				quorumTimer := time.NewTimer(4 * time.Second)
+				quorumTicker := time.NewTicker(100 * time.Millisecond)
+			WaitForQuorum:
+				for {
+					// Непрерывно вбираем поступающие TURN IP
+					for {
+						select {
+						case ips := <-turnIPsCh:
+							for _, ip := range ips {
+								if !knownTurnIPs[ip] {
+									knownTurnIPs[ip] = true
+									pendingIPs = append(pendingIPs, ip)
+								}
+							}
+						default:
+							goto CheckQuorum
+						}
+					}
+
+				CheckQuorum:
+					if disp.ActiveCount() >= quorum {
+						break WaitForQuorum
+					}
+					select {
+					case <-quorumTimer.C:
+						log.Printf("[ЯДРО] Тайм-аут ожидания кворума воркеров (%d/%d готово), активация WireGuard туннеля",
+							disp.ActiveCount(), targetWorkers)
+						break WaitForQuorum
+					case <-quorumTicker.C:
+					case <-ctx.Done():
+						quorumTimer.Stop()
+						quorumTicker.Stop()
+						return
+					}
+				}
+				quorumTimer.Stop()
+				quorumTicker.Stop()
 
 				// Вычитываем все уже накопившиеся IP TURN-серверов
 				for {
@@ -379,6 +425,8 @@ func (c *Core) start() error {
 					}
 				}
 			EmitConfig:
+				configEmitted = true
+				log.Printf("[ЯДРО] Кворум достигнут (%d воркеров активно), активация WireGuard туннеля", disp.ActiveCount())
 				c.emit(Event{Type: EventEvent, Name: "wg_config", Data: cachedConf, TurnIPs: pendingIPs})
 
 			case <-ctx.Done():

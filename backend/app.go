@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	core "wg-turn-client"
+
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -327,6 +329,13 @@ func (a *App) AutoApplyVKCalls(serverName string) ([]string, error) {
 		}
 	}
 	return hashes, nil
+}
+
+// CheckVKHashes проверяет список VK-хешей звонков через анонимное API VK Calls.
+func (a *App) CheckVKHashes(hashes []string) ([]core.HashCheckResult, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return core.ValidateVKHashes(ctx, hashes), nil
 }
 
 func (a *App) CheckUpdate() *UpdateInfo {
