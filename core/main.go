@@ -427,6 +427,7 @@ func (c *Core) start() error {
 			EmitConfig:
 				configEmitted = true
 				log.Printf("[ЯДРО] Кворум достигнут (%d воркеров активно), активация WireGuard туннеля", disp.ActiveCount())
+				c.emitReady()
 				c.emit(Event{Type: EventEvent, Name: "wg_config", Data: cachedConf, TurnIPs: pendingIPs})
 
 			case <-ctx.Done():

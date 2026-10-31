@@ -514,6 +514,11 @@ func RunSession(
 				}
 			}
 			log.Printf("[ВОРКЕР #%d] Ошибка конфига: %v", sessionID, confErr)
+			return false, &SessionError{
+				Type:    SessionErrorWrapTimeout,
+				Address: turnAddr,
+				Err:     fmt.Errorf("ошибка получения конфига: %w", confErr),
+			}
 		} else if conf != "" {
 			select {
 			case configCh <- conf:
@@ -525,14 +530,17 @@ func RunSession(
 			}
 		} else {
 			log.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
+			return false, &SessionError{
+				Type:    SessionErrorWrapTimeout,
+				Address: turnAddr,
+				Err:     fmt.Errorf("сервер вернул пустой конфиг"),
+			}
 		}
 	} else {
 		if authErr := SendAuth(dtlsConn, deviceID, password); authErr != nil {
 			log.Printf("[ВОРКЕР #%d] Ошибка авторизации: %v", sessionID, authErr)
 		}
 	}
-
-	emitReady()
 
 	slot := &WorkerSlot{
 		ID:     sessionID,
