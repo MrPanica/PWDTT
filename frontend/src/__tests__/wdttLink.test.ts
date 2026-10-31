@@ -126,3 +126,46 @@ describe('parseWdttUrl', () => {
     expect(link!.workers).toBeUndefined();
   });
 });
+
+describe('buildCsqttUrl', () => {
+  it('default builds standard v2 URL with hashes and workers', async () => {
+    const { buildCsqttUrl } = await import('../modals/ExportQrModal');
+    const url = buildCsqttUrl('1.2.3.4:56000', 'SecretPass', ['hash1', 'hash2'], 36);
+    expect(url).toBe('csqtt://connect?v=2&host=1.2.3.4&peer=56000&password=SecretPass&hashes=hash1+hash2&workers=36');
+  });
+
+  it('with includeVkToken=true puts token and omits hashes', async () => {
+    const { buildCsqttUrl } = await import('../modals/ExportQrModal');
+    const url = buildCsqttUrl('1.2.3.4:56000', 'SecretPass', ['hash1', 'hash2'], 36, {
+      includeVkToken: true,
+      vkToken: 'vk1.a.test_token',
+    });
+    expect(url).toContain('token=vk1.a.test_token');
+    expect(url).not.toContain('hashes=');
+  });
+
+  it('with includeRouting=true adds routing parameters', async () => {
+    const { buildCsqttUrl } = await import('../modals/ExportQrModal');
+    const url = buildCsqttUrl('1.2.3.4:56000', 'SecretPass', ['h1'], 36, {
+      includeRouting: true,
+      routingMode: 'rule',
+      bypassRuSites: true,
+      directDomains: ['yandex.ru', 'google.com'],
+    });
+    expect(url).toContain('routing=rule');
+    expect(url).toContain('bypass_ru=1');
+    expect(url).toContain('domains=yandex.ru%2Cgoogle.com');
+  });
+
+  it('with includeSettings=true adds DNS and MTU', async () => {
+    const { buildCsqttUrl } = await import('../modals/ExportQrModal');
+    const url = buildCsqttUrl('1.2.3.4:56000', 'SecretPass', ['h1'], 36, {
+      includeSettings: true,
+      dns: ['77.88.8.8', '1.1.1.1'],
+      mtu: 1280,
+    });
+    expect(url).toContain('dns=77.88.8.8%2C1.1.1.1');
+    expect(url).toContain('mtu=1280');
+    expect(url).toContain('workers=36');
+  });
+});
