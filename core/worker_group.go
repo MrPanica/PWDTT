@@ -138,7 +138,11 @@ func WorkerGroup(
 		if err := fetchCreds(); err == nil {
 			break
 		} else {
-			log.Printf("[ГРУППА #%d] Ошибка кредов (попытка %d): %v", groupID, attempt, err)
+			if attempt < 3 {
+				log.Printf("[ГРУППА #%d] Временный сбой кредов (попытка %d, повтор через 5с): %v", groupID, attempt, err)
+			} else {
+				log.Printf("[ГРУППА #%d] Ошибка кредов (попытка %d): %v", groupID, attempt, err)
+			}
 		}
 		select {
 		case <-time.After(5 * time.Second):
