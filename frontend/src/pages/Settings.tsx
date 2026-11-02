@@ -649,7 +649,7 @@ export default function Settings() {
                 </div>
 
                 <div className="st-row">
-                  <span>Все домены *.ru, *.рф напрямую <span className="st-subtext">мимо VPN</span></span>
+                  <span>Все домены *.ru, *.рф напрямую <span className="st-subtext">мимо VPN (в режиме SOCKS5)</span></span>
                   <button
                     type="button"
                     className={`st-toggle st-toggle--${settings.directRuSuffix !== false ? 'on' : 'off'}`}
@@ -676,7 +676,7 @@ export default function Settings() {
                     className="st-textarea"
                     rows={4}
                     value={(settings.directDomains || []).join('\n')}
-                    placeholder="yandex.ru&#10;*.vk.com&#10;gosuslugi.ru&#10;sberbank.ru"
+                    placeholder="yandex.ru&#10;*.ozon.ru&#10;*.ozone.ru&#10;*.vk.com&#10;gosuslugi.ru&#10;sberbank.ru"
                     onChange={e => {
                       const parts = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
                       update('directDomains', parts);
@@ -688,12 +688,50 @@ export default function Settings() {
                 <div className="st-col">
                   <div className="st-col-header">
                     <span>Обход VPN (Bypass CIDR) <span className="st-subtext">построчно</span></span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '12px' }}
+                        onClick={() => {
+                          const ozonCIDR = '185.73.192.0/22';
+                          const cur = settings.customExcludes || [];
+                          if (!cur.includes(ozonCIDR)) {
+                            const next = [...cur, ozonCIDR];
+                            update('customExcludes', next);
+                            SetCustomExcludes(next);
+                            toastStore.show('Подсеть Ozon добавлена в исключения');
+                          } else {
+                            toastStore.show('Подсеть Ozon уже в списке');
+                          }
+                        }}
+                      >
+                        + Ozon CIDR
+                      </button>
+                      <button
+                        type="button"
+                        style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '12px' }}
+                        onClick={() => {
+                          const wbCIDR = '185.89.12.0/22';
+                          const cur = settings.customExcludes || [];
+                          if (!cur.includes(wbCIDR)) {
+                            const next = [...cur, wbCIDR];
+                            update('customExcludes', next);
+                            SetCustomExcludes(next);
+                            toastStore.show('Подсеть Wildberries добавлена');
+                          } else {
+                            toastStore.show('Подсеть Wildberries уже в списке');
+                          }
+                        }}
+                      >
+                        + Wildberries CIDR
+                      </button>
+                    </div>
                   </div>
                   <textarea
                     className="st-textarea"
                     rows={2}
                     value={(settings.customExcludes || []).join('\n')}
-                    placeholder="192.168.1.0/24&#10;10.0.0.0/8"
+                    placeholder="185.73.192.0/22&#10;192.168.1.0/24"
                     onChange={e => {
                       const parts = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
                       update('customExcludes', parts);

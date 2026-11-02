@@ -46,7 +46,7 @@ var defaultDirectDomains = []string{
 	"mail.ru", "*.mail.ru", "ok.ru", "*.ok.ru",
 	"gosuslugi.ru", "*.gosuslugi.ru",
 	"sberbank.ru", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "vtb.ru",
-	"ozon.ru", "*.ozon.ru", "wildberries.ru", "*.wildberries.ru", "avito.ru",
+	"ozon.ru", "*.ozon.ru", "ozone.ru", "*.ozone.ru", "wildberries.ru", "*.wildberries.ru", "wb.ru", "*.wb.ru", "avito.ru",
 	"rutube.ru", "*.rutube.ru", "kinopoisk.ru", "2gis.ru", "hh.ru", "selectel.ru",
 }
 

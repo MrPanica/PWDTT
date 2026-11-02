@@ -24,6 +24,7 @@ type ProxyServer struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	wg             sync.WaitGroup
+	rulesMu        sync.RWMutex
 	routingMode    string
 	directDomains  []string
 	directRuSuffix bool
@@ -81,7 +82,22 @@ func (ps *ProxyServer) Close() error {
 	return nil
 }
 
+func (ps *ProxyServer) UpdateRules(opts WGOptions) {
+	ps.rulesMu.Lock()
+	defer ps.rulesMu.Unlock()
+	mode := opts.RoutingMode
+	if mode == "" {
+		mode = "rule"
+	}
+	ps.routingMode = mode
+	ps.directDomains = opts.DirectDomains
+	ps.directRuSuffix = opts.DirectRuSuffix
+}
+
 func (ps *ProxyServer) shouldBypass(host string) bool {
+	ps.rulesMu.RLock()
+	defer ps.rulesMu.RUnlock()
+
 	if ps.routingMode == "global" {
 		return false
 	}

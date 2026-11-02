@@ -149,16 +149,43 @@ func (a *App) SetTurnTCP(v bool) error {
 	return a.store.SaveSettings(settings)
 }
 
+func (a *App) syncActiveRoutesIfConnected(settings AppSettings) {
+	if wg.IsTunnelActive() {
+		opts := WGOptions{
+			CustomExcludes: settings.CustomExcludes,
+			DNSServers:     settings.DNS,
+			BlockIPv6:      settings.BlockIPv6,
+			TunnelMode:     settings.TunnelMode,
+			ProxyPort:      settings.ProxyPort,
+			BypassRuSites:  settings.BypassRuSites,
+			RoutingMode:    settings.RoutingMode,
+			DirectDomains:  settings.DirectDomains,
+			DirectRuSuffix: settings.DirectRuSuffix,
+		}
+		go wg.SyncExcludeRoutes(opts, func(msg string) {
+			a.onBridgeEvent("log", "INFO", "[WG] "+msg)
+		})
+	}
+}
+
 func (a *App) SetCustomExcludes(excludes []string) error {
 	settings := a.store.LoadSettings()
 	settings.CustomExcludes = excludes
-	return a.store.SaveSettings(settings)
+	err := a.store.SaveSettings(settings)
+	if err == nil {
+		a.syncActiveRoutesIfConnected(settings)
+	}
+	return err
 }
 
 func (a *App) SetDNS(dns []string) error {
 	settings := a.store.LoadSettings()
 	settings.DNS = dns
-	return a.store.SaveSettings(settings)
+	err := a.store.SaveSettings(settings)
+	if err == nil {
+		a.syncActiveRoutesIfConnected(settings)
+	}
+	return err
 }
 
 func (a *App) SetAutoReconnect(v bool) error {
@@ -188,25 +215,41 @@ func (a *App) SetProxyPort(port int) error {
 func (a *App) SetBypassRuSites(v bool) error {
 	settings := a.store.LoadSettings()
 	settings.BypassRuSites = v
-	return a.store.SaveSettings(settings)
+	err := a.store.SaveSettings(settings)
+	if err == nil {
+		a.syncActiveRoutesIfConnected(settings)
+	}
+	return err
 }
 
 func (a *App) SetRoutingMode(mode string) error {
 	settings := a.store.LoadSettings()
 	settings.RoutingMode = mode
-	return a.store.SaveSettings(settings)
+	err := a.store.SaveSettings(settings)
+	if err == nil {
+		a.syncActiveRoutesIfConnected(settings)
+	}
+	return err
 }
 
 func (a *App) SetDirectDomains(domains []string) error {
 	settings := a.store.LoadSettings()
 	settings.DirectDomains = domains
-	return a.store.SaveSettings(settings)
+	err := a.store.SaveSettings(settings)
+	if err == nil {
+		a.syncActiveRoutesIfConnected(settings)
+	}
+	return err
 }
 
 func (a *App) SetDirectRuSuffix(v bool) error {
 	settings := a.store.LoadSettings()
 	settings.DirectRuSuffix = v
-	return a.store.SaveSettings(settings)
+	err := a.store.SaveSettings(settings)
+	if err == nil {
+		a.syncActiveRoutesIfConnected(settings)
+	}
+	return err
 }
 
 func (a *App) GetDefaultDirectDomains() []string {

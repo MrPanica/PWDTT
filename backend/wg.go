@@ -49,6 +49,7 @@ type WG struct {
 	activeDevice        *device.Device
 	activeTun           tun.Device
 	activeExcludeRoutes []string
+	lastTurnIPs         []string
 	physGW              string // physical gateway saved during apply for restore on teardown
 	physMetric          string // physical gateway metric saved during apply
 	activeProxy         *ProxyServer
@@ -200,8 +201,10 @@ var ruWhitelistCIDRs = []string{
 	"109.207.0.0/19", "213.59.0.0/17", "188.254.0.0/17", "81.177.0.0/17", "95.173.128.0/18",
 	// Banks & Finance (Sber, Tinkoff, Alfa, VTB, NSPK/Mir)
 	"194.54.14.0/24", "194.54.64.0/19", "91.194.226.0/23", "91.194.228.0/22", "193.107.244.0/22",
+	"84.252.144.0/20",
 	// Major RU Infrastructure & Retail (Ozon, Wildberries, Avito, RuTube)
-	"185.89.12.0/22", "185.89.14.0/23", "195.208.0.0/17", "185.165.120.0/22",
+	"185.73.192.0/22", "46.226.122.0/24", "91.212.64.0/24", "91.223.93.0/24", "195.34.20.0/23", "37.16.107.0/24",
+	"185.89.12.0/22", "185.89.14.0/23", "195.208.0.0/17", "185.165.120.0/22", "176.114.120.0/21",
 }
 
 func parseWGConfig(conf string) (addr, mtu string, allowedIPs []string, wgConf string) {
@@ -495,39 +498,10 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	}
 
 	// Exclude routes — VK IPs, TURN IPs, and user custom bypass CIDRs go via physical gateway
+	w.lastTurnIPs = turnIPs
 	var excludes []string
 	if gw != "" {
-		for _, ip := range turnIPs {
-			excludes = append(excludes, ip+"/32")
-		}
-		excludes = append(excludes, vkExcludeCIDRs...)
-		if opts.BypassRuSites {
-			excludes = append(excludes, ruWhitelistCIDRs...)
-		}
-		if opts.RoutingMode != "global" && len(opts.DirectDomains) > 0 {
-			resolvedIPs := resolveDirectDomains(opts.DirectDomains)
-			for _, ip := range resolvedIPs {
-				excludes = append(excludes, ip+"/32")
-			}
-		}
-		for _, cidr := range opts.CustomExcludes {
-			if c := strings.TrimSpace(cidr); c != "" {
-				excludes = append(excludes, c)
-			}
-		}
-
-		// DNS серверы (включая 77.88.8.8, 1.1.1.1 и пользовательские) всегда исключаем
-		// через физический шлюз, чтобы DNS резолв работал напрямую даже при сбоях туннеля
-		defaultDNS := []string{"77.88.8.8", "77.88.8.1", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4"}
-		for _, d := range defaultDNS {
-			excludes = append(excludes, d+"/32")
-		}
-		for _, d := range opts.DNSServers {
-			d = strings.TrimSpace(d)
-			if ip := net.ParseIP(d); ip != nil && ip.To4() != nil {
-				excludes = append(excludes, ip.String()+"/32")
-			}
-		}
+		excludes = buildExcludeRoutes(turnIPs, opts, logf)
 
 		// Reconcile: динамически удаляем любые старые/зависшие маршруты, которых нет в текущем excludes
 		cleanupStaleExcludeRoutesWindows(logf, excludes)
@@ -686,38 +660,150 @@ func (w *WG) applyProxyLocked(conf string, opts WGOptions, logf wgLogFunc) error
 	return nil
 }
 
-func resolveDirectDomains(domains []string) []string {
+func buildExcludeRoutes(turnIPs []string, opts WGOptions, logf wgLogFunc) []string {
+	var excludes []string
+	for _, ip := range turnIPs {
+		ip = strings.TrimSpace(ip)
+		if ip != "" {
+			excludes = append(excludes, ip+"/32")
+		}
+	}
+	excludes = append(excludes, vkExcludeCIDRs...)
+	if opts.BypassRuSites {
+		excludes = append(excludes, ruWhitelistCIDRs...)
+	}
+	if opts.RoutingMode != "global" && len(opts.DirectDomains) > 0 {
+		resolvedIPs := resolveDirectDomains(opts.DirectDomains, logf)
+		for _, ip := range resolvedIPs {
+			excludes = append(excludes, ip+"/32")
+		}
+	}
+	for _, cidr := range opts.CustomExcludes {
+		if c := strings.TrimSpace(cidr); c != "" {
+			excludes = append(excludes, c)
+		}
+	}
+
+	// DNS серверы (включая 77.88.8.8, 1.1.1.1 и пользовательские) всегда исключаем
+	// через физический шлюз, чтобы DNS резолв работал напрямую даже при сбоях туннеля
+	defaultDNS := []string{"77.88.8.8", "77.88.8.1", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4"}
+	for _, d := range defaultDNS {
+		excludes = append(excludes, d+"/32")
+	}
+	for _, d := range opts.DNSServers {
+		d = strings.TrimSpace(d)
+		if ip := net.ParseIP(d); ip != nil && ip.To4() != nil {
+			excludes = append(excludes, ip.String()+"/32")
+		}
+	}
+	return excludes
+}
+
+// SyncExcludeRoutes динамически синхронизирует маршруты исключений обхода VPN
+// при изменении настроек пользователем прямо во время активного подключения.
+func (w *WG) SyncExcludeRoutes(opts WGOptions, logf wgLogFunc) {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
+
+	if w.activeDevice == nil && w.activeTun == nil && w.activeProxy == nil {
+		return
+	}
+
+	if w.activeProxy != nil {
+		w.activeProxy.UpdateRules(opts)
+		if logf != nil {
+			logf("Правила прокси обновлены в реальном времени")
+		}
+		return
+	}
+
+	if runtime.GOOS != "windows" || w.physGW == "" {
+		return
+	}
+
+	gw := w.physGW
+	excludes := buildExcludeRoutes(w.lastTurnIPs, opts, logf)
+
+	cleanupStaleExcludeRoutesWindows(logf, excludes)
+	for _, cidr := range excludes {
+		ip, mask, err := parseCIDR(cidr)
+		if err != nil {
+			continue
+		}
+		_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
+	}
+	w.activeExcludeRoutes = excludes
+	if logf != nil {
+		logf(fmt.Sprintf("Маршруты обхода VPN синхронизированы в реальном времени (активно: %d)", len(excludes)))
+	}
+}
+
+func SyncExcludeRoutes(opts WGOptions, logf wgLogFunc) {
+	wg.SyncExcludeRoutes(opts, logf)
+}
+
+func resolveDirectDomains(domains []string, logf wgLogFunc) []string {
+	var namesToResolve []string
+	for _, d := range domains {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		if strings.HasPrefix(d, "*.") {
+			base := d[2:]
+			namesToResolve = append(namesToResolve, base)
+			for _, sub := range []string{"www", "api", "cdn", "cdn1", "m", "st", "ir", "seller"} {
+				namesToResolve = append(namesToResolve, sub+"."+base)
+			}
+		} else {
+			namesToResolve = append(namesToResolve, d)
+			if !strings.HasPrefix(d, "www.") && strings.Count(d, ".") == 1 {
+				namesToResolve = append(namesToResolve, "www."+d)
+			}
+		}
+	}
+
+	uniqueNames := make(map[string]struct{})
+	for _, n := range namesToResolve {
+		uniqueNames[n] = struct{}{}
+	}
+
 	var mu sync.Mutex
 	ipSet := make(map[string]struct{})
-	var wg sync.WaitGroup
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
 	resolver := &net.Resolver{}
+	sem := make(chan struct{}, 15)
+	var wg sync.WaitGroup
 
-	for _, d := range domains {
-		domain := strings.TrimSpace(d)
-		if strings.HasPrefix(domain, "*.") {
-			domain = domain[2:]
-		}
-		if domain == "" || strings.HasPrefix(domain, ".") {
-			continue
-		}
-
+	for name := range uniqueNames {
 		wg.Add(1)
-		go func(name string) {
+		go func(host string) {
 			defer wg.Done()
-			ips, err := resolver.LookupIP(ctx, "ip4", name)
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+
+			subCtx, subCancel := context.WithTimeout(ctx, 3*time.Second)
+			defer subCancel()
+
+			ips, err := resolver.LookupIP(subCtx, "ip4", host)
 			if err != nil {
 				return
 			}
 			mu.Lock()
 			for _, ip := range ips {
-				ipSet[ip.String()] = struct{}{}
+				if ip4 := ip.To4(); ip4 != nil {
+					ipSet[ip4.String()] = struct{}{}
+				}
 			}
 			mu.Unlock()
-		}(domain)
+		}(name)
 	}
 
 	wg.Wait()
@@ -725,6 +811,9 @@ func resolveDirectDomains(domains []string) []string {
 	result := make([]string, 0, len(ipSet))
 	for ip := range ipSet {
 		result = append(result, ip)
+	}
+	if logf != nil {
+		logf(fmt.Sprintf("Прямые домены: зарезолвлено %d IP-адресов для %d хостов", len(result), len(uniqueNames)))
 	}
 	return result
 }
