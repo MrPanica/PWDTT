@@ -160,6 +160,7 @@ func (w *WG) AddExcludeRoutes(turnIPs []string) {
 		}
 		if !already {
 			w.activeExcludeRoutes = append(w.activeExcludeRoutes, cidr)
+			w.lastTurnIPs = append(w.lastTurnIPs, ip)
 			if runtime.GOOS == "windows" {
 				_ = runCmdWindows("route", "add", ip, "mask", "255.255.255.255", w.physGW)
 			}
@@ -186,7 +187,7 @@ var vkExcludeCIDRs = []string{
 	"93.186.224.0/21", "95.142.192.0/21", "95.163.0.0/16",
 	"95.213.0.0/18", "155.212.192.0/20", "185.16.28.0/22",
 	"194.67.64.0/18", "195.82.146.0/23", "213.180.193.0/24",
-	"77.88.0.0/18",
+	"77.88.0.0/18", "91.231.128.0/19", "193.203.40.0/22",
 }
 
 // ruWhitelistCIDRs — диапазоны ключевых сервисов РФ / Белого списка

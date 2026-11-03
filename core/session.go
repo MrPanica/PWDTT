@@ -57,23 +57,42 @@ func getKeepaliveInterval() time.Duration {
 	return time.Duration(s) * time.Second
 }
 
-type connectedUDPConn struct{ *net.UDPConn }
+type turnUDPConn struct {
+	*net.UDPConn
+	target *net.UDPAddr
+}
 
-func (c *connectedUDPConn) WriteTo(p []byte, _ net.Addr) (int, error) { return c.Write(p) }
+func (c *turnUDPConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if addr == nil {
+		return c.UDPConn.WriteTo(p, c.target)
+	}
+	return c.UDPConn.WriteTo(p, addr)
+}
+
+func (c *turnUDPConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	return c.UDPConn.ReadFrom(p)
+}
 
 func dialTURNConn(turnAddr string, tcp bool) (net.PacketConn, error) {
 	if !tcp {
-		resolved, err := net.ResolveUDPAddr("udp", turnAddr)
+		resolved, err := net.ResolveUDPAddr("udp4", turnAddr)
 		if err != nil {
 			return nil, fmt.Errorf("резолв TURN: %w", err)
 		}
-		c, err := net.DialUDP("udp", nil, resolved)
+		// Используем net.ListenUDP вместо net.DialUDP.
+		// На Windows net.DialUDP связывает сокет через WSAConnect к маршруту на момент вызова.
+		// При последующем поднятии WireGuard туннеля (добавлении 0.0.0.0/1 и 128.0.0.0/1)
+		// Winsock инвалидирует маршрут в подключенном UDP-сокете и возвращает
+		// "wsasend: An invalid argument was supplied" (WSAEINVAL / 10022).
+		// Неподключенный сокет net.ListenUDP производит маршрутизацию каждого пакета
+		// на лету через системную таблицу маршрутизации и никогда не сбоит с WSAEINVAL.
+		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 		if err != nil {
-			return nil, fmt.Errorf("подключение TURN UDP: %w", err)
+			return nil, fmt.Errorf("создание TURN UDP сокета: %w", err)
 		}
 		_ = c.SetReadBuffer(socketBufSize)
 		_ = c.SetWriteBuffer(socketBufSize)
-		return &connectedUDPConn{c}, nil
+		return &turnUDPConn{UDPConn: c, target: resolved}, nil
 	}
 
 	d := net.Dialer{Timeout: 10 * time.Second}
@@ -246,9 +265,6 @@ func RunSession(
 
 	relay, err := tc.Allocate()
 	if err != nil {
-		errStr := err.Error()
-		errLower := strings.ToLower(errStr)
-
 		// Проверяем на ошибки авторизации (кеш кредов)
 		if isAuthError(err) {
 			handleAuthError(cacheStreamID)
@@ -269,21 +285,12 @@ func RunSession(
 			}
 		}
 
-		// Квота, серверный timeout — адрес мёртв
-		if strings.Contains(errLower, "quota") ||
-			strings.Contains(errLower, "486") ||
-			strings.Contains(errLower, "timeout") ||
-			strings.Contains(errLower, "connection refused") {
-			return false, &SessionError{
-				Type:    SessionErrorAddressDead,
-				Address: turnAddr,
-				Err:     fmt.Errorf("TURN Allocate: %w", err),
-			}
-		}
-
-		// Остальные ошибки — фатальные
+		// Квота, серверный timeout, потеря пакетов транзакции (retransmit timeout)
+		// или недоступность сервера — адрес временно мёртв.
+		// Воркер банит адрес на blacklistTTL и переключается на другой TURN-сервер,
+		// но НЕ завершается фатально!
 		return false, &SessionError{
-			Type:    SessionErrorFatal,
+			Type:    SessionErrorAddressDead,
 			Address: turnAddr,
 			Err:     fmt.Errorf("TURN Allocate: %w", err),
 		}

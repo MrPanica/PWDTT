@@ -13,11 +13,11 @@ import { themeStore } from '../lib/stores/themeStore';
 const NAV_TOP = [
   { path: '/', icon: <IconPlugConnected stroke={2} size={22} />, title: 'Подключение' },
   { path: '/connections', icon: <IconActivity stroke={2} size={22} />, title: 'Соединения' },
-  { path: '/settings', icon: <IconSettings2 stroke={2} size={22} />, title: 'Настройки' },
+  { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} />, title: 'Логи' },
 ];
 
 const NAV_BOTTOM = [
-  { path: '/logs', icon: <IconTerminal2 stroke={2} size={22} />, title: 'Логи' },
+  { path: '/settings', icon: <IconSettings2 stroke={2} size={22} />, title: 'Настройки' },
 ];
 
 const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
