@@ -320,8 +320,10 @@ func WorkerGroup(
 						return
 					}
 
-					log.Printf("[ВОРКЕР #%d] [FAILOVER] Сбой сессии: %v (адрес=%s, тип=%s)",
-						wid, sessErr.Err, sessErr.Address, sessErr.Type)
+					if sessErr.Type != SessionErrorAuth {
+						log.Printf("[ВОРКЕР #%d] [FAILOVER] Сбой сессии: %v (адрес=%s, тип=%s)",
+							wid, sessErr.Err, sessErr.Address, sessErr.Type)
+					}
 
 					switch sessErr.Type {
 
@@ -393,19 +395,19 @@ func WorkerGroup(
 					case SessionErrorAuth:
 						// Креды протухли (401) — обновляем и продолжаем.
 						// Обновляет только один воркер: остальные увидят новый credGen
-						log.Printf("[ВОРКЕР #%d] Ошибка авторизации TURN, обновляю креды", wid)
 						refreshMu.Lock()
 						credsMu.RLock()
 						currentGen := credGen
 						credsMu.RUnlock()
 						if currentGen == gen {
+							log.Printf("[ГРУППА #%d] Истёк срок токенов TURN (~12ч), автоматическое обновление...", groupID)
 							if err := fetchCreds(); err == nil {
 								credsMu.Lock()
 								credGen++
 								credsMu.Unlock()
-								log.Printf("[ВОРКЕР #%d] Креды обновлены", wid)
+								log.Printf("[ГРУППА #%d] Токены TURN успешно обновлены", groupID)
 							} else {
-								log.Printf("[ВОРКЕР #%d] Не удалось обновить креды: %v", wid, err)
+								log.Printf("[ГРУППА #%d] Ошибка обновления токенов: %v", groupID, err)
 							}
 						}
 						refreshMu.Unlock()

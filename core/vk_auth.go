@@ -270,10 +270,8 @@ func handleAuthError(streamID int) bool {
 	count := cache.errorCount.Add(1)
 	cache.lastErrorTime.Store(now)
 
-	log.Printf("[STREAM %d] Auth error (cache=%d, count=%d/%d)", streamID, cacheID, count, maxCacheErrors)
-
-	if count >= maxCacheErrors {
-		log.Printf("[VK Auth] Multiple auth errors detected (%d), invalidating cache %d", count, cacheID)
+	if count == maxCacheErrors {
+		log.Printf("[VK Auth] Истёк срок действия токенов (кеш %d), сброс кеша", cacheID)
 		cache.invalidate(streamID)
 		return true
 	}

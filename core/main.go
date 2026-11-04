@@ -698,6 +698,8 @@ func (lw *logWriter) Write(p []byte) (int, error) {
 func classifyLevel(msg string) string {
 	low := strings.ToLower(msg)
 	switch {
+	case strings.Contains(low, "истёк срок") || strings.Contains(low, "токены turn успешно обновлены") || strings.Contains(low, "автоматическое обновление"):
+		return "INFO"
 	case strings.Contains(low, "fatal") || strings.Contains(low, "ошибка") || strings.Contains(low, "error"):
 		return "ERROR"
 	case strings.Contains(low, "warn") || strings.Contains(low, "не удалось") || strings.Contains(low, "retry") ||
