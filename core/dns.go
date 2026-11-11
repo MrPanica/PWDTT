@@ -11,6 +11,7 @@ func setupGlobalResolver() {
 	dialer := &net.Dialer{
 		Timeout:   3 * time.Second,
 		KeepAlive: 30 * time.Second,
+		Control:   bindPhysicalControl(),
 	}
 	yandexDNSServers := []string{"77.88.8.8:53", "77.88.8.1:53"}
 

@@ -187,7 +187,7 @@ var vkExcludeCIDRs = []string{
 	"93.186.224.0/21", "95.142.192.0/21", "95.163.0.0/16",
 	"95.213.0.0/18", "155.212.192.0/20", "185.16.28.0/22",
 	"194.67.64.0/18", "195.82.146.0/23", "213.180.193.0/24",
-	"77.88.0.0/18", "91.231.128.0/19", "193.203.40.0/22",
+	"91.231.128.0/19", "193.203.40.0/22",
 }
 
 // ruWhitelistCIDRs — диапазоны ключевых сервисов РФ / Белого списка
@@ -421,6 +421,13 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 		mtu = 1500
 	}
 
+	// Определяем физический шлюз ДО создания Wintun-адаптера и перенастройки netsh.
+	// Без физического шлюза нельзя добавлять 0.0.0.0/1 и 128.0.0.0/1 — иначе возникает петля маршрутизации.
+	gw, metric := waitDefaultGatewayWindows(4 * time.Second)
+	if gw == "" {
+		return fmt.Errorf("физический шлюз не найден — отмена поднятия туннеля во избежание петли маршрутизации")
+	}
+
 	// Create wintun TUN interface
 	logf(fmt.Sprintf("Создание TUN интерфейса %q (mtu=%d)", wgIface, mtu))
 	tunDev, err := tun.CreateTUN(wgIface, mtu)
@@ -440,10 +447,12 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	uapi := uapiConf(wgConf)
 	logf("Применение WireGuard конфига (uapi)")
 	if err := dev.IpcSetOperation(strings.NewReader(uapi)); err != nil {
+		w.teardownWindowsLocked()
 		return fmt.Errorf("IpcSet: %w", err)
 	}
 
 	if err := dev.Up(); err != nil {
+		w.teardownWindowsLocked()
 		return fmt.Errorf("device up: %w", err)
 	}
 	logf("WireGuard устройство поднято")
@@ -467,57 +476,61 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 		"interface="+wgIface, fmt.Sprintf("mtu=%d", mtu), "store=active")
 
 	// Set primary and secondary DNS servers directly on the tunnel interface
-	dnsPrimary := "77.88.8.8"
-	dnsSecondary := "1.1.1.1"
-	if len(opts.DNSServers) > 0 && opts.DNSServers[0] != "" {
-		dnsPrimary = opts.DNSServers[0]
-	}
-	if len(opts.DNSServers) > 1 && opts.DNSServers[1] != "" {
-		dnsSecondary = opts.DNSServers[1]
+	dnsPrimary := "1.1.1.1"
+	dnsSecondary := "8.8.8.8"
+	if len(opts.DNSServers) > 0 && strings.TrimSpace(opts.DNSServers[0]) != "" {
+		dnsPrimary = strings.TrimSpace(opts.DNSServers[0])
+		if len(opts.DNSServers) > 1 && strings.TrimSpace(opts.DNSServers[1]) != "" {
+			dnsSecondary = strings.TrimSpace(opts.DNSServers[1])
+		} else {
+			dnsSecondary = ""
+		}
 	}
 	_ = runCmdWindows("netsh", "interface", "ip", "set", "dns",
 		"name="+wgIface, "source=static", dnsPrimary, "primary")
-	_ = runCmdWindows("netsh", "interface", "ip", "add", "dns",
-		"name="+wgIface, dnsSecondary, "index=2")
-
-	// Block IPv6 leaks if requested
-	if opts.BlockIPv6 {
-		_ = runCmdWindows("netsh", "interface", "ipv6", "set", "interface", "interface="+wgIface, "metric=1")
-		_ = runCmdWindows("netsh", "interface", "ipv6", "add", "route", "::/0", wgIface, "metric=1")
+	if dnsSecondary != "" && dnsSecondary != dnsPrimary {
+		_ = runCmdWindows("netsh", "interface", "ip", "add", "dns",
+			"name="+wgIface, dnsSecondary, "index=2")
 	}
 
-	// Get physical gateway
-	gw, metric := defaultGatewayWindows()
+	// Block IPv6 leaks if requested (store=active чтобы не оставлять persistent-маршруты в реестре)
+	if opts.BlockIPv6 {
+		_ = runCmdWindows("netsh", "interface", "ipv6", "set", "interface", "interface="+wgIface, "metric=1")
+		_ = runCmdWindows("netsh", "interface", "ipv6", "add", "route", "::/0", wgIface, "metric=1", "store=active")
+	}
+
+	// Перепроверяем физический шлюз после netsh-настройки перед добавлением маршрутов туннеля
+	if gwNow, metricNow := waitDefaultGatewayWindows(2 * time.Second); gwNow != "" {
+		gw, metric = gwNow, metricNow
+	} else {
+		w.teardownWindowsLocked()
+		return fmt.Errorf("физический шлюз потерян во время настройки туннеля, откат")
+	}
 	logf(fmt.Sprintf("Default gateway: %s (metric %s)", gw, metric))
-	if gw != "" {
-		w.physGW = gw
-		// Если метрика завышена (от старых запусков или сбоев), сбрасываем её в норму
-		if mVal, _ := strconv.Atoi(metric); mVal >= 1000 {
-			_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", gw, "metric", "35")
-			logf(fmt.Sprintf("Сброшена завышенная метрика физического шлюза %s (%s -> 35)", gw, metric))
-		}
+	w.physGW = gw
+	// Если метрика завышена (от старых запусков или сбоев), сбрасываем её в норму
+	if mVal, _ := strconv.Atoi(metric); mVal >= 1000 {
+		_ = runCmdWindows("route", "change", "0.0.0.0", "mask", "0.0.0.0", gw, "metric", "35")
+		logf(fmt.Sprintf("Сброшена завышенная метрика физического шлюза %s (%s -> 35)", gw, metric))
 	}
 
 	// Exclude routes — VK IPs, TURN IPs, and user custom bypass CIDRs go via physical gateway
 	w.lastTurnIPs = turnIPs
-	var excludes []string
-	if gw != "" {
-		excludes = buildExcludeRoutes(turnIPs, opts, logf)
+	excludes := buildExcludeRoutes(turnIPs, opts, logf)
 
-		// Reconcile: динамически удаляем любые старые/зависшие маршруты, которых нет в текущем excludes
-		cleanupStaleExcludeRoutesWindows(logf, excludes)
+	// Reconcile: динамически удаляем любые старые/зависшие маршруты, которых нет в текущем excludes
+	cleanupStaleExcludeRoutesWindows(logf, excludes)
 
-		for _, cidr := range excludes {
-			ip, mask, err := parseCIDR(cidr)
-			if err != nil {
-				continue
-			}
-			_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
+	for _, cidr := range excludes {
+		ip, mask, err := parseCIDR(cidr)
+		if err != nil {
+			continue
 		}
+		_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
 	}
 	w.activeExcludeRoutes = excludes
 
-	// Add AllowedIPs routes via the WG interface
+	// Add AllowedIPs routes via the WG interface (store=active чтобы не оставлять persistent-маршруты)
 	var tunnelRoutes []string
 	for _, cidr := range allowedIPs {
 		if cidr == "0.0.0.0/0" {
@@ -525,14 +538,14 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 			// Префикс /1 всегда выигрывает у 0.0.0.0/0 физического шлюза,
 			// благодаря чему не требуется менять метрику физического шлюза и не рвутся сокеты Windows!
 			for _, half := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
-				if err := runCmdWindows("netsh", "interface", "ip", "add", "route", half, wgIface); err != nil {
+				if err := runCmdWindows("netsh", "interface", "ip", "add", "route", half, wgIface, "store=active"); err != nil {
 					logf(fmt.Sprintf("netsh add route %s failed: %v", half, err))
 				}
 				tunnelRoutes = append(tunnelRoutes, half)
 			}
 			continue
 		}
-		if err := runCmdWindows("netsh", "interface", "ip", "add", "route", cidr, wgIface); err != nil {
+		if err := runCmdWindows("netsh", "interface", "ip", "add", "route", cidr, wgIface, "store=active"); err != nil {
 			logf(fmt.Sprintf("netsh add route %s failed: %v", cidr, err))
 		}
 		tunnelRoutes = append(tunnelRoutes, cidr)
@@ -566,14 +579,15 @@ func (w *WG) teardownWindowsLocked() {
 	}
 	w.activeExcludeRoutes = nil
 
-	// Полная динамическая зачистка любых оставшихся несистемных маршрутов
-	cleanupStaleExcludeRoutesWindows(nil, nil)
-
 	// Delete tunnel routes explicitly to prevent Windows routing table corruption
 	for _, cidr := range w.activeRoutes {
 		_ = runCmdWindows("netsh", "interface", "ip", "delete", "route", cidr, wgIface)
 	}
 	w.activeRoutes = nil
+	_ = runCmdWindows("netsh", "interface", "ipv6", "delete", "route", "::/0", wgIface)
+
+	// Полная динамическая зачистка любых оставшихся несистемных маршрутов (включая старые persistent /1)
+	cleanupStaleExcludeRoutesWindows(nil, nil)
 
 	// Close WireGuard device
 	if w.activeDevice != nil {
@@ -684,19 +698,9 @@ func buildExcludeRoutes(turnIPs []string, opts WGOptions, logf wgLogFunc) []stri
 			excludes = append(excludes, c)
 		}
 	}
-
-	// DNS серверы (включая 77.88.8.8, 1.1.1.1 и пользовательские) всегда исключаем
-	// через физический шлюз, чтобы DNS резолв работал напрямую даже при сбоях туннеля
-	defaultDNS := []string{"77.88.8.8", "77.88.8.1", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4"}
-	for _, d := range defaultDNS {
-		excludes = append(excludes, d+"/32")
-	}
-	for _, d := range opts.DNSServers {
-		d = strings.TrimSpace(d)
-		if ip := net.ParseIP(d); ip != nil && ip.To4() != nil {
-			excludes = append(excludes, ip.String()+"/32")
-		}
-	}
+	// Не исключаем публичные/системные DNS-серверы (1.1.1.1, 8.8.8.8, opts.DNSServers),
+	// чтобы DNS-запросы Windows не утекали в открытом виде к провайдеру в обход VPN.
+	// Внутренний резолвер ядра для VK Calls использует IP_UNICAST_IF напрямую через физический адаптер.
 	return excludes
 }
 
@@ -903,7 +907,23 @@ func runCmdWindows(name string, args ...string) error {
 	return nil
 }
 
+func waitDefaultGatewayWindows(maxWait time.Duration) (string, string) {
+	deadline := time.Now().Add(maxWait)
+	for {
+		if gw, metric := defaultGatewayWindows(); gw != "" {
+			return gw, metric
+		}
+		if time.Now().After(deadline) {
+			return "", ""
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
 func defaultGatewayWindows() (string, string) {
+	if gw, metric, ok := defaultGatewayInfoWindows(); ok && gw != "" {
+		return gw, metric
+	}
 	cmd := exec.Command("cmd", "/c", "route print 0.0.0.0")
 	hideWindow(cmd)
 	out, err := cmd.Output()

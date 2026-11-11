@@ -453,8 +453,8 @@ export default function Settings() {
                   <input
                     type="text"
                     className="st-input"
-                    value={(settings.dns || ['77.88.8.8', '1.1.1.1']).join(', ')}
-                    placeholder="77.88.8.8, 1.1.1.1"
+                    value={(settings.dns || ['1.1.1.1', '8.8.8.8']).join(', ')}
+                    placeholder="1.1.1.1, 8.8.8.8"
                     onChange={e => {
                       const parts = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
                       update('dns', parts);

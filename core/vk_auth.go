@@ -841,7 +841,7 @@ func sortTurnAddressesByLatency(ctx context.Context, addrs []string) []string {
 }
 
 func pingTurnAddress(ctx context.Context, addr string, timeout time.Duration) (time.Duration, bool) {
-	d := net.Dialer{Timeout: timeout}
+	d := net.Dialer{Timeout: timeout, Control: bindPhysicalControl()}
 	conn, err := d.DialContext(ctx, "udp", addr)
 	if err != nil {
 		return 0, false

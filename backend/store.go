@@ -59,7 +59,7 @@ func (s *Store) LoadSettings() AppSettings {
 		ObfsMode:       "audio",
 		ObfsAccepted:   false,
 		CustomExcludes: []string{},
-		DNS:            []string{"77.88.8.8", "1.1.1.1"},
+		DNS:            []string{"1.1.1.1", "8.8.8.8"},
 		AutoReconnect:  true,
 		BlockIPv6:      true,
 		TunnelMode:     "tun",
@@ -88,7 +88,7 @@ func (s *Store) LoadSettings() AppSettings {
 		settings.ObfsMode = "audio"
 	}
 	if len(settings.DNS) == 0 {
-		settings.DNS = []string{"77.88.8.8", "1.1.1.1"}
+		settings.DNS = []string{"1.1.1.1", "8.8.8.8"}
 	}
 	if settings.TunnelMode == "" {
 		settings.TunnelMode = "tun"

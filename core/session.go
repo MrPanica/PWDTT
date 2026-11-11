@@ -79,23 +79,25 @@ func dialTURNConn(turnAddr string, tcp bool) (net.PacketConn, error) {
 		if err != nil {
 			return nil, fmt.Errorf("резолв TURN: %w", err)
 		}
-		// Используем net.ListenUDP вместо net.DialUDP.
-		// На Windows net.DialUDP связывает сокет через WSAConnect к маршруту на момент вызова.
-		// При последующем поднятии WireGuard туннеля (добавлении 0.0.0.0/1 и 128.0.0.0/1)
-		// Winsock инвалидирует маршрут в подключенном UDP-сокете и возвращает
-		// "wsasend: An invalid argument was supplied" (WSAEINVAL / 10022).
-		// Неподключенный сокет net.ListenUDP производит маршрутизацию каждого пакета
-		// на лету через системную таблицу маршрутизации и никогда не сбоит с WSAEINVAL.
-		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+		// Используем неподключённый UDP-сокет (ListenPacket) с привязкой к физическому интерфейсу (IP_UNICAST_IF).
+		// В отличие от net.DialUDP, неподключённый сокет не кэширует маршрут через WSAConnect (нет ошибки WSAEINVAL),
+		// а IP_UNICAST_IF на уровне ядра Windows не даёт TURN-пакетам уйти обратно в pwdtt-wg (защита от петли).
+		lc := net.ListenConfig{Control: bindPhysicalControl()}
+		lp, err := lc.ListenPacket(context.Background(), "udp4", "0.0.0.0:0")
 		if err != nil {
 			return nil, fmt.Errorf("создание TURN UDP сокета: %w", err)
+		}
+		c, ok := lp.(*net.UDPConn)
+		if !ok {
+			_ = lp.Close()
+			return nil, fmt.Errorf("неожиданный тип TURN UDP сокета: %T", lp)
 		}
 		_ = c.SetReadBuffer(socketBufSize)
 		_ = c.SetWriteBuffer(socketBufSize)
 		return &turnUDPConn{UDPConn: c, target: resolved}, nil
 	}
 
-	d := net.Dialer{Timeout: 10 * time.Second}
+	d := net.Dialer{Timeout: 10 * time.Second, Control: bindPhysicalControl()}
 	c, err := d.Dial("tcp", turnAddr)
 	if err != nil {
 		return nil, fmt.Errorf("подключение TURN TCP: %w", err)

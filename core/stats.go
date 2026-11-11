@@ -60,5 +60,11 @@ func ftoa(f float64) string {
 	// простая конвертация без fmt
 	intPart := int(f)
 	decPart := int((f - float64(intPart)) * 100)
+	if decPart < 0 {
+		decPart = 0
+	}
+	if decPart < 10 {
+		return itoa(intPart) + ".0" + itoa(decPart)
+	}
 	return itoa(intPart) + "." + itoa(decPart)
 }

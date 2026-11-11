@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   obfsAccepted: false,
   turnTcp: false,
   customExcludes: [],
-  dns: ['77.88.8.8', '1.1.1.1'],
+  dns: ['1.1.1.1', '8.8.8.8'],
   autoReconnect: true,
   blockIPv6: true,
   tunnelMode: 'tun',

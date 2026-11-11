@@ -181,11 +181,7 @@ func (a *App) SetCustomExcludes(excludes []string) error {
 func (a *App) SetDNS(dns []string) error {
 	settings := a.store.LoadSettings()
 	settings.DNS = dns
-	err := a.store.SaveSettings(settings)
-	if err == nil {
-		a.syncActiveRoutesIfConnected(settings)
-	}
-	return err
+	return a.store.SaveSettings(settings)
 }
 
 func (a *App) SetAutoReconnect(v bool) error {

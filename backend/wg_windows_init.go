@@ -6,11 +6,96 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
+	"strconv"
 	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/tun"
 )
+
+var procGetIpForwardTableWG = modiphlpapi.NewProc("GetIpForwardTable")
+
+type mibIpForwardRowWG struct {
+	ForwardDest      uint32
+	ForwardMask      uint32
+	ForwardPolicy    uint32
+	ForwardNextHop   uint32
+	ForwardIfIndex   uint32
+	ForwardType      uint32
+	ForwardProto     uint32
+	ForwardAge       uint32
+	ForwardNextHopAS uint32
+	ForwardMetric1   uint32
+	ForwardMetric2   uint32
+	ForwardMetric3   uint32
+	ForwardMetric4   uint32
+	ForwardMetric5   uint32
+}
+
+// defaultGatewayInfoWindows быстро определяет шлюз по умолчанию (0.0.0.0/0) через iphlpapi.dll
+// без запуска дочернего cmd.exe/route.exe и фильтрацией виртуального адаптера pwdtt-wg.
+func defaultGatewayInfoWindows() (string, string, bool) {
+	var size uint32
+	_, _, _ = procGetIpForwardTableWG.Call(0, uintptr(unsafe.Pointer(&size)), 1)
+	if size == 0 {
+		return "", "", false
+	}
+	buf := make([]byte, size)
+	ret, _, _ := procGetIpForwardTableWG.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 1)
+	if ret != 0 {
+		return "", "", false
+	}
+	num := *(*uint32)(unsafe.Pointer(&buf[0]))
+	if num == 0 {
+		return "", "", false
+	}
+
+	vpnIdx := make(map[uint32]bool)
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, iface := range ifaces {
+			if strings.EqualFold(iface.Name, wgIface) {
+				vpnIdx[uint32(iface.Index)] = true
+				continue
+			}
+			if addrs, err := iface.Addrs(); err == nil {
+				for _, a := range addrs {
+					if strings.HasPrefix(a.String(), "10.66.66.") {
+						vpnIdx[uint32(iface.Index)] = true
+						break
+					}
+				}
+			}
+		}
+	}
+
+	rows := unsafe.Slice((*mibIpForwardRowWG)(unsafe.Pointer(&buf[4])), num)
+	var bestGW string
+	var bestMetric uint32
+	found := false
+
+	for _, r := range rows {
+		if r.ForwardDest != 0 || r.ForwardMask != 0 || r.ForwardNextHop == 0 || r.ForwardType == 2 {
+			continue
+		}
+		if vpnIdx[r.ForwardIfIndex] {
+			continue
+		}
+		gw := intToIPv4(r.ForwardNextHop).String()
+		if strings.HasPrefix(gw, "10.66.66.") || strings.HasPrefix(gw, "127.") {
+			continue
+		}
+		if !found || r.ForwardMetric1 < bestMetric {
+			bestGW = gw
+			bestMetric = r.ForwardMetric1
+			found = true
+		}
+	}
+	if !found {
+		return "", "", false
+	}
+	return bestGW, strconv.FormatUint(uint64(bestMetric), 10), true
+}
 
 func init() {
 	// Фиксируем GUID для Wintun, чтобы избежать создания новых адаптеров.
@@ -68,6 +153,11 @@ func getWindowsManualRoutes() []windowsManualRoute {
 // прошлых запусков, крашей или смены сетей. Если передан keepCIDRs, удаляются только те маршруты,
 // которых нет в текущем активном наборе (если keepCIDRs == nil или пуст — удаляются все несистемные маршруты).
 func cleanupStaleExcludeRoutesWindows(logf wgLogFunc, keepCIDRs []string) {
+	if len(keepCIDRs) == 0 {
+		_ = runCmdWindows("route", "delete", "0.0.0.0", "mask", "128.0.0.0")
+		_ = runCmdWindows("route", "delete", "128.0.0.0", "mask", "128.0.0.0")
+		_ = runCmdWindows("netsh", "interface", "ipv6", "delete", "route", "::/0", wgIface)
+	}
 	existingRoutes := getWindowsManualRoutes()
 	if len(existingRoutes) == 0 {
 		return
