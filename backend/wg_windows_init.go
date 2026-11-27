@@ -14,7 +14,10 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 )
 
-var procGetIpForwardTableWG = modiphlpapi.NewProc("GetIpForwardTable")
+var (
+	procGetIpForwardTableWG    = modiphlpapi.NewProc("GetIpForwardTable")
+	procCreateIpForwardEntryWG = modiphlpapi.NewProc("CreateIpForwardEntry")
+)
 
 type mibIpForwardRowWG struct {
 	ForwardDest      uint32
@@ -190,4 +193,85 @@ func cleanupStaleExcludeRoutesWindows(logf wgLogFunc, keepCIDRs []string) {
 	if cleaned > 0 && logf != nil {
 		logf(fmt.Sprintf("Очищено %d зависших несистемных маршрутов Windows", cleaned))
 	}
+}
+
+func ipv4BytesToDWORD(ip net.IP) (uint32, bool) {
+	ip4 := ip.To4()
+	if ip4 == nil {
+		return 0, false
+	}
+	return uint32(ip4[0]) | uint32(ip4[1])<<8 | uint32(ip4[2])<<16 | uint32(ip4[3])<<24, true
+}
+
+// addExcludeRoutesWindowsFast добавляет маршруты исключений через CreateIpForwardEntry (iphlpapi.dll)
+// без порождения ~80-100 дочерних процессов route.exe, ускоряя поднятие туннеля на 10-15 секунд.
+func addExcludeRoutesWindowsFast(cidrs []string, gw string) bool {
+	if len(cidrs) == 0 {
+		return true
+	}
+	gwU32, ok := ipv4BytesToDWORD(net.ParseIP(gw))
+	if !ok {
+		return false
+	}
+
+	var size uint32
+	_, _, _ = procGetIpForwardTableWG.Call(0, uintptr(unsafe.Pointer(&size)), 1)
+	if size == 0 {
+		return false
+	}
+	buf := make([]byte, size)
+	ret, _, _ := procGetIpForwardTableWG.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 1)
+	if ret != 0 {
+		return false
+	}
+	num := *(*uint32)(unsafe.Pointer(&buf[0]))
+	if num == 0 {
+		return false
+	}
+
+	rows := unsafe.Slice((*mibIpForwardRowWG)(unsafe.Pointer(&buf[4])), num)
+	var gwIfIdx, gwMetric uint32
+	found := false
+	for _, r := range rows {
+		if r.ForwardDest == 0 && r.ForwardMask == 0 && r.ForwardNextHop == gwU32 && r.ForwardType != 2 {
+			gwIfIdx = r.ForwardIfIndex
+			gwMetric = r.ForwardMetric1
+			found = true
+			break
+		}
+	}
+	if !found || gwIfIdx == 0 {
+		return false
+	}
+
+	const (
+		mibIPRouteTypeIndirect = 4
+		mibIPProtoNetMgmt      = 3
+		errObjectAlreadyExists = 5010
+	)
+	for _, cidr := range cidrs {
+		ipStr, maskStr, err := parseCIDR(cidr)
+		if err != nil {
+			continue
+		}
+		destU32, ok1 := ipv4BytesToDWORD(net.ParseIP(ipStr))
+		maskU32, ok2 := ipv4BytesToDWORD(net.ParseIP(maskStr))
+		if !ok1 || !ok2 {
+			continue
+		}
+		row := mibIpForwardRowWG{
+			ForwardDest:    destU32,
+			ForwardMask:    maskU32,
+			ForwardNextHop: gwU32,
+			ForwardIfIndex: gwIfIdx,
+			ForwardType:    mibIPRouteTypeIndirect,
+			ForwardProto:   mibIPProtoNetMgmt,
+			ForwardMetric1: gwMetric,
+		}
+		r, _, _ := procCreateIpForwardEntryWG.Call(uintptr(unsafe.Pointer(&row)))
+		if r != 0 && r != errObjectAlreadyExists {
+			_ = runCmdWindows("route", "add", ipStr, "mask", maskStr, gw)
+		}
+	}
+	return true
 }

@@ -300,6 +300,7 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 	case <-time.After(5 * time.Second):
 	}
 
+	gwMismatchCount := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -320,6 +321,7 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 			gw, _ := defaultGatewayWindows()
 			if gw == "" {
 				// Временный обрыв сети (адаптер отключается). Ждём появления нового.
+				gwMismatchCount = 0
 				continue
 			}
 
@@ -329,7 +331,12 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 			w.stateMu.Unlock()
 
 			// Если физический шлюз сменился (например, 10.123.x.x -> 192.168.x.x при переходе с USB-модема на Wi-Fi):
+			// требуем 2 подтверждения подряд (4с), чтобы не рвать сессию из-за кратковременного флапа при наличии 2 адаптеров.
 			if physGW != "" && gw != physGW {
+				gwMismatchCount++
+				if gwMismatchCount < 2 {
+					continue
+				}
 				log.Printf("[СЕТЬ] Обнаружена смена сетевого адаптера/шлюза (%s -> %s). Автоматическое переподключение...", physGW, gw)
 				b.onEvent("log", "WARN", fmt.Sprintf("[СЕТЬ] Смена адаптера (%s -> %s). Переподключение...", physGW, gw))
 
@@ -341,6 +348,7 @@ func (b *Bridge) watchNetworkAdapter(ctx context.Context, sessID uint64) {
 				}
 				return
 			}
+			gwMismatchCount = 0
 		}
 	}
 }

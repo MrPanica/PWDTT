@@ -18,12 +18,15 @@ import (
 )
 
 const (
-	workerSendBuf      = 128
-	sessionReadTimeout = 30 * time.Minute
-	readBufSize        = 1600
-	socketBufSize      = 625 * 1024
-	keepaliveByte      = 0xFF
-	keepaliveInterval  = 15 * time.Second
+	workerSendBuf          = 128
+	sessionWriteTimeout    = 30 * time.Second
+	readCheckInterval      = 10 * time.Second
+	livenessTimeout        = 20 * time.Second
+	minUnackedSendsForDead = 4
+	readBufSize            = 1600
+	socketBufSize          = 625 * 1024
+	keepaliveByte          = 0xFF
+	keepaliveInterval      = 15 * time.Second
 )
 
 var (
@@ -119,7 +122,24 @@ const (
 	SessionErrorFatal SessionErrorType = "FATAL"
 	// NETWORK_DOWN — локальный сбой сети (Wi-Fi мигнул, DHCP). Сервер НЕ банится!
 	SessionErrorNetworkDown SessionErrorType = "NETWORK_DOWN"
+	// QUOTA — TURN-сервер вернул 486 Allocation Quota Reached
+	SessionErrorQuota SessionErrorType = "QUOTA"
 )
+
+func isQuotaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "486") || strings.Contains(s, "allocation quota")
+}
+
+func isWorkerStalled(firstUnackedNano int64, unackedCount int32, now time.Time) bool {
+	if firstUnackedNano <= 0 || unackedCount < minUnackedSendsForDead {
+		return false
+	}
+	return now.Sub(time.Unix(0, firstUnackedNano)) >= livenessTimeout
+}
 
 func isLocalNetworkError(err error) bool {
 	if err == nil {
@@ -287,7 +307,15 @@ func RunSession(
 			}
 		}
 
-		// Квота, серверный timeout, потеря пакетов транзакции (retransmit timeout)
+		if isQuotaError(err) {
+			return false, &SessionError{
+				Type:    SessionErrorQuota,
+				Address: turnAddr,
+				Err:     fmt.Errorf("TURN Allocate: %w", err),
+			}
+		}
+
+		// Серверный timeout, потеря пакетов транзакции (retransmit timeout)
 		// или недоступность сервера — адрес временно мёртв.
 		// Воркер банит адрес на blacklistTTL и переключается на другой TURN-сервер,
 		// но НЕ завершается фатально!
@@ -584,6 +612,9 @@ func RunSession(
 		}
 	}()
 
+	var firstUnackedSendNano atomic.Int64
+	var unackedSendCount atomic.Int32
+
 	go func() {
 		defer proxyWg.Done()
 		defer sessCancel()
@@ -595,13 +626,15 @@ func RunSession(
 				if !ok {
 					return
 				}
-				_ = dtlsConn.SetWriteDeadline(time.Now().Add(sessionReadTimeout))
+				_ = dtlsConn.SetWriteDeadline(time.Now().Add(sessionWriteTimeout))
 				_, writeErr := dtlsConn.Write(pkt)
 				putPktBuf(pkt)
 				if writeErr != nil {
 					log.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
 					return
 				}
+				firstUnackedSendNano.CompareAndSwap(0, time.Now().UnixNano())
+				unackedSendCount.Add(1)
 			}
 		}
 	}()
@@ -611,7 +644,7 @@ func RunSession(
 		defer sessCancel()
 		for {
 			pkt := getPktBuf(2048)
-			_ = dtlsConn.SetReadDeadline(time.Now().Add(sessionReadTimeout))
+			_ = dtlsConn.SetReadDeadline(time.Now().Add(readCheckInterval))
 			n, readErr := dtlsConn.Read(pkt)
 			if readErr != nil {
 				putPktBuf(pkt)
@@ -619,11 +652,19 @@ func RunSession(
 					return
 				}
 				if ne, ok := readErr.(net.Error); ok && ne.Timeout() {
+					if isWorkerStalled(firstUnackedSendNano.Load(), unackedSendCount.Load(), time.Now()) {
+						log.Printf("[ВОРКЕР #%d] [RECONNECT] Нет ответа от TURN-релея более %v при активном трафике — перезапуск",
+							sessionID, livenessTimeout)
+						return
+					}
 					continue
 				}
 				log.Printf("[ВОРКЕР #%d] [RECONNECT] Reader завершён: %v", sessionID, readErr)
 				return
 			}
+
+			firstUnackedSendNano.Store(0)
+			unackedSendCount.Store(0)
 
 			if n == 1 && pkt[0] == keepaliveByte {
 				putPktBuf(pkt)

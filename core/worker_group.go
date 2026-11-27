@@ -337,6 +337,23 @@ func WorkerGroup(
 						}
 						continue
 
+					case SessionErrorQuota:
+						// TURN-сервер вернул 486 Allocation Quota Reached — баним сразу, чтобы не долбить квоту,
+						// и делаем паузу перед следующей попыткой, чтобы старые аллокации успели истечь.
+						if sessErr.Address != "" {
+							GlobalBlacklist.Ban(sessErr.Address)
+							log.Printf("[ВОРКЕР #%d] Квота TURN исчерпана на %s (бан + ротация релея)",
+								wid, sessErr.Address)
+						}
+						relayOffset++
+						addressAttempts = 0
+						select {
+						case <-time.After(3 * time.Second):
+						case <-ctx.Done():
+							return
+						}
+						continue
+
 					case SessionErrorAddressDead:
 						// Сбой на адресе (relay молчит, отказ в соединении и т.д.)
 						if sessErr.Address != "" {

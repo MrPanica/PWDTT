@@ -521,12 +521,14 @@ func (w *WG) applyWindows(conf string, turnIPs []string, opts WGOptions, logf wg
 	// Reconcile: динамически удаляем любые старые/зависшие маршруты, которых нет в текущем excludes
 	cleanupStaleExcludeRoutesWindows(logf, excludes)
 
-	for _, cidr := range excludes {
-		ip, mask, err := parseCIDR(cidr)
-		if err != nil {
-			continue
+	if !addExcludeRoutesWindowsFast(excludes, gw) {
+		for _, cidr := range excludes {
+			ip, mask, err := parseCIDR(cidr)
+			if err != nil {
+				continue
+			}
+			_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
 		}
-		_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
 	}
 	w.activeExcludeRoutes = excludes
 
@@ -730,12 +732,14 @@ func (w *WG) SyncExcludeRoutes(opts WGOptions, logf wgLogFunc) {
 	excludes := buildExcludeRoutes(w.lastTurnIPs, opts, logf)
 
 	cleanupStaleExcludeRoutesWindows(logf, excludes)
-	for _, cidr := range excludes {
-		ip, mask, err := parseCIDR(cidr)
-		if err != nil {
-			continue
+	if !addExcludeRoutesWindowsFast(excludes, gw) {
+		for _, cidr := range excludes {
+			ip, mask, err := parseCIDR(cidr)
+			if err != nil {
+				continue
+			}
+			_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
 		}
-		_ = runCmdWindows("route", "add", ip, "mask", mask, gw)
 	}
 	w.activeExcludeRoutes = excludes
 	if logf != nil {
