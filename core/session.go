@@ -21,8 +21,8 @@ const (
 	workerSendBuf          = 128
 	sessionWriteTimeout    = 30 * time.Second
 	readCheckInterval      = 10 * time.Second
-	livenessTimeout        = 20 * time.Second
-	minUnackedSendsForDead = 4
+	livenessTimeout        = 60 * time.Second
+	minUnackedSendsForDead = 12
 	readBufSize            = 1600
 	socketBufSize          = 625 * 1024
 	keepaliveByte          = 0xFF
@@ -134,11 +134,13 @@ func isQuotaError(err error) bool {
 	return strings.Contains(s, "486") || strings.Contains(s, "allocation quota")
 }
 
-func isWorkerStalled(firstUnackedNano int64, unackedCount int32, now time.Time) bool {
+func isWorkerStalled(firstUnackedNano int64, unackedCount int32, sessionID int, now time.Time) bool {
 	if firstUnackedNano <= 0 || unackedCount < minUnackedSendsForDead {
 		return false
 	}
-	return now.Sub(time.Unix(0, firstUnackedNano)) >= livenessTimeout
+	// Небольшой разброс по sessionID предотвращает одновременный сброс всех 36 воркеров (thundering herd -> 486 Quota)
+	timeout := livenessTimeout + time.Duration(sessionID%10)*time.Second
+	return now.Sub(time.Unix(0, firstUnackedNano)) >= timeout
 }
 
 func isLocalNetworkError(err error) bool {
@@ -652,7 +654,7 @@ func RunSession(
 					return
 				}
 				if ne, ok := readErr.(net.Error); ok && ne.Timeout() {
-					if isWorkerStalled(firstUnackedSendNano.Load(), unackedSendCount.Load(), time.Now()) {
+					if isWorkerStalled(firstUnackedSendNano.Load(), unackedSendCount.Load(), sessionID, time.Now()) {
 						log.Printf("[ВОРКЕР #%d] [RECONNECT] Нет ответа от TURN-релея более %v при активном трафике — перезапуск",
 							sessionID, livenessTimeout)
 						return

@@ -339,7 +339,7 @@ func WorkerGroup(
 
 					case SessionErrorQuota:
 						// TURN-сервер вернул 486 Allocation Quota Reached — баним сразу, чтобы не долбить квоту,
-						// и делаем паузу перед следующей попыткой, чтобы старые аллокации успели истечь.
+						// и делаем ступенчатую паузу 8-14с перед следующей попыткой, чтобы старые аллокации успели истечь.
 						if sessErr.Address != "" {
 							GlobalBlacklist.Ban(sessErr.Address)
 							log.Printf("[ВОРКЕР #%d] Квота TURN исчерпана на %s (бан + ротация релея)",
@@ -347,8 +347,9 @@ func WorkerGroup(
 						}
 						relayOffset++
 						addressAttempts = 0
+						backoff := time.Duration(8+(wid%7)) * time.Second
 						select {
-						case <-time.After(3 * time.Second):
+						case <-time.After(backoff):
 						case <-ctx.Done():
 							return
 						}
