@@ -226,6 +226,12 @@ func (c *Core) start() error {
 		return fmt.Errorf("Password is required")
 	}
 
+	// Быстрая проверка выхода в интернет до запуска 36 воркеров
+	if err := checkInternetConnectivity(ctx); err != nil {
+		cancel()
+		return err
+	}
+
 	// Резолв пира
 	cleanPeerAddr := strings.TrimSpace(c.cfg.PeerAddr)
 	var peer *net.UDPAddr
@@ -332,8 +338,22 @@ func (c *Core) start() error {
 		var configEmitted bool
 		var cachedConf string
 
+		startupOfflineTicker := time.NewTicker(12 * time.Second)
+		defer startupOfflineTicker.Stop()
+
 		for {
 			select {
+			case <-startupOfflineTicker.C:
+				if configEmitted {
+					continue
+				}
+				if disp.ActiveCount() == 0 && checkInternetConnectivity(ctx) != nil {
+					c.emit(Event{Type: EventError, Message: "Нет подключения к интернету — подключение остановлено"})
+					log.Printf("[СЕТЬ] Нет подключения к интернету — подключение остановлено")
+					cancel()
+					return
+				}
+
 			case ips, ok := <-turnIPsCh:
 				if !ok {
 					return

@@ -286,16 +286,44 @@ const (
 	captchaSelectedWebViewTimeout = 120 * time.Second
 )
 
-func vkDelayRandom(minMs, maxMs int) {
+func captchaLockoutRemaining() time.Duration {
+	until := globalCaptchaLockout.Load()
+	if until <= 0 {
+		return 0
+	}
+	rem := time.Until(time.Unix(until, 0))
+	if rem <= 0 {
+		return 0
+	}
+	return rem
+}
+
+func vkDelayRandom(ctx context.Context, minMs, maxMs int) error {
 	ms := minMs + rand.Intn(maxMs-minMs+1)
-	time.Sleep(time.Duration(ms) * time.Millisecond)
+	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func getVkCredsCached(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", "", nil, err
+	}
 	cache := getStreamCache(streamID)
 	cacheID := getCacheID(streamID)
 
-	cache.mutex.RLock()
+	for !cache.mutex.TryRLock() {
+		select {
+		case <-ctx.Done():
+			return "", "", nil, ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 	if cache.creds.Link == link && time.Now().Before(cache.creds.ExpiresAt) && len(cache.creds.ServerAddrs) > 0 {
 		expires := time.Until(cache.creds.ExpiresAt)
 		u, p := cache.creds.Username, cache.creds.Password
@@ -307,8 +335,17 @@ func getVkCredsCached(ctx context.Context, link string, streamID int) (string, s
 	}
 	cache.mutex.RUnlock()
 
-	cache.mutex.Lock()
+	for !cache.mutex.TryLock() {
+		select {
+		case <-ctx.Done():
+			return "", "", nil, ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 	defer cache.mutex.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", "", nil, err
+	}
 
 	if cache.creds.Link == link && time.Now().Before(cache.creds.ExpiresAt) && len(cache.creds.ServerAddrs) > 0 {
 		return cache.creds.Username, cache.creds.Password, cloneStringSlice(cache.creds.ServerAddrs), nil
@@ -371,8 +408,13 @@ func shouldRetryVKCallsOutdatedToken(err error) bool {
 }
 
 func fetchVkCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
-	if time.Now().Unix() < globalCaptchaLockout.Load() {
-		return "", "", nil, fmt.Errorf("CAPTCHA_WAIT_REQUIRED: global lockout active")
+	if remaining := captchaLockoutRemaining(); remaining > 0 {
+		log.Printf("[STREAM %d] [VK Auth] Глобальный лок CAPTCHA: ждём %v", streamID, remaining.Truncate(time.Second))
+		select {
+		case <-ctx.Done():
+			return "", "", nil, ctx.Err()
+		case <-time.After(remaining + time.Second):
+		}
 	}
 
 	if getVKAuthMode() == "vkcalls" {
@@ -527,7 +569,9 @@ func getTokenChain(ctx context.Context, link string, streamID int, creds VKCrede
 		return "", "", nil, fmt.Errorf("missing access_token in response: %v", resp)
 	}
 
-	vkDelayRandom(100, 150)
+	if err := vkDelayRandom(ctx, 100, 150); err != nil {
+		return "", "", nil, err
+	}
 
 	data = fmt.Sprintf("vk_join_link=https://vk.com/call/join/%s&fields=photo_200&access_token=%s", link, token1)
 	resp, err = doRequest(data, "https://api.vk.ru/method/calls.getCallPreview?v=5.275&client_id="+creds.ClientID)
@@ -538,7 +582,9 @@ func getTokenChain(ctx context.Context, link string, streamID int, creds VKCrede
 		return "", "", nil, callErr
 	}
 
-	vkDelayRandom(200, 400)
+	if err := vkDelayRandom(ctx, 200, 400); err != nil {
+		return "", "", nil, err
+	}
 
 	data = fmt.Sprintf("vk_join_link=https://vk.com/call/join/%s&name=%s&access_token=%s", link, escapedName, token1)
 	urlAddr := fmt.Sprintf("https://api.vk.ru/method/calls.getAnonymousToken?v=5.275&client_id=%s", creds.ClientID)
@@ -597,7 +643,9 @@ func getTokenChain(ctx context.Context, link string, streamID int, creds VKCrede
 		break
 	}
 
-	vkDelayRandom(100, 150)
+	if err := vkDelayRandom(ctx, 100, 150); err != nil {
+		return "", "", nil, err
+	}
 
 	sessionData := fmt.Sprintf(`{"version":2,"device_id":"%s","client_version":1.1,"client_type":"SDK_JS"}`, uuid.New())
 	data = fmt.Sprintf("session_data=%s&method=auth.anonymLogin&format=JSON&application_key=CGMMEJLGDIHBABABA", neturl.QueryEscape(sessionData))
@@ -610,7 +658,9 @@ func getTokenChain(ctx context.Context, link string, streamID int, creds VKCrede
 		return "", "", nil, fmt.Errorf("missing session_key in response: %v", resp)
 	}
 
-	vkDelayRandom(100, 150)
+	if err := vkDelayRandom(ctx, 100, 150); err != nil {
+		return "", "", nil, err
+	}
 
 	data = fmt.Sprintf("joinLink=%s&isVideo=false&protocolVersion=5&capabilities=2F7F&anonymToken=%s&method=vchat.joinConversationByLink&format=JSON&application_key=CGMMEJLGDIHBABABA&session_key=%s", link, token2, token3)
 	resp, err = doRequest(data, "https://calls.okcdn.ru/fb.do")

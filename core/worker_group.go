@@ -133,7 +133,7 @@ func WorkerGroup(
 		return nil
 	}
 
-	// Первичное получение кредов — с ретраями, а не один фейл навсегда
+	// Первичное получение кредов — с ретраями и паузой при CAPTCHA lockout / отсутствии интернета
 	for attempt := 1; ; attempt++ {
 		if err := fetchCreds(); err == nil {
 			break
@@ -144,8 +144,15 @@ func WorkerGroup(
 				log.Printf("[ГРУППА #%d] Ошибка кредов (попытка %d): %v", groupID, attempt, err)
 			}
 		}
+		wait := 5 * time.Second
+		if remaining := captchaLockoutRemaining(); remaining > 0 {
+			wait = remaining + time.Second
+		} else if ctx.Err() == nil && checkInternetConnectivity(ctx) != nil {
+			log.Printf("[ГРУППА #%d] Нет подключения к интернету — ожидание восстановления сети (15с)...", groupID)
+			wait = 15 * time.Second
+		}
 		select {
-		case <-time.After(5 * time.Second):
+		case <-time.After(wait):
 		case <-ctx.Done():
 			signalSpawnOnce()
 			return
@@ -278,6 +285,15 @@ func WorkerGroup(
 						select {
 						case <-time.After(sleepWhenAllBanned):
 						case <-ctx.Done():
+						}
+						continue
+					}
+					if checkInternetConnectivity(ctx) != nil {
+						log.Printf("[ВОРКЕР #%d] Все TURN-адреса в бане и нет интернета — пауза 10с", wid)
+						select {
+						case <-time.After(10 * time.Second):
+						case <-ctx.Done():
+							return
 						}
 						continue
 					}
