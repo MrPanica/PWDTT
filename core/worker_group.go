@@ -238,6 +238,7 @@ func WorkerGroup(
 			shouldGetConfig := getConfig
 			// Retry state is local to this worker, avoiding synchronized storms.
 			addressAttempts := 0
+			quotaHits := 0
 			relayOffset := 0
 			lastTurnAddr := ""
 			// Храним текущий ObfsMode для этого воркера (может меняться при WRAP_TIMEOUT)
@@ -336,7 +337,10 @@ func WorkerGroup(
 						return
 					}
 
-					if sessErr.Type != SessionErrorAuth {
+					if sessErr.Type != SessionErrorQuota {
+						quotaHits = 0
+					}
+					if sessErr.Type != SessionErrorAuth && sessErr.Type != SessionErrorQuota {
 						log.Printf("[ВОРКЕР #%d] [FAILOVER] Сбой сессии: %v (адрес=%s, тип=%s)",
 							wid, sessErr.Err, sessErr.Address, sessErr.Type)
 					}
@@ -354,16 +358,24 @@ func WorkerGroup(
 						continue
 
 					case SessionErrorQuota:
-						// TURN-сервер вернул 486 Allocation Quota Reached — баним сразу, чтобы не долбить квоту,
-						// и делаем ступенчатую паузу 8-14с перед следующей попыткой, чтобы старые аллокации успели истечь.
+						// TURN-сервер вернул 486 Allocation Quota Reached — баним адрес и увеличиваем
+						// паузу (10с -> 30с -> 60с + jitter), чтобы лишние воркеры не спамили квоту.
+						quotaHits++
 						if sessErr.Address != "" {
 							GlobalBlacklist.Ban(sessErr.Address)
-							log.Printf("[ВОРКЕР #%d] Квота TURN исчерпана на %s (бан + ротация релея)",
-								wid, sessErr.Address)
+						}
+						backoff := time.Duration(10+(wid%7)) * time.Second
+						if quotaHits == 2 {
+							backoff = time.Duration(30+(wid%10)) * time.Second
+						} else if quotaHits >= 3 {
+							backoff = time.Duration(60+(wid%10)) * time.Second
+						}
+						if quotaHits == 1 {
+							log.Printf("[ВОРКЕР #%d] [FAILOVER] Квота TURN исчерпана на %s (повтор через %v, тип=QUOTA)",
+								wid, sessErr.Address, backoff)
 						}
 						relayOffset++
 						addressAttempts = 0
-						backoff := time.Duration(8+(wid%7)) * time.Second
 						select {
 						case <-time.After(backoff):
 						case <-ctx.Done():

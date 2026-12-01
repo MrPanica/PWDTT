@@ -196,6 +196,7 @@ func RunSession(
 ) (bool, *SessionError) {
 	configDelivered := false
 	var firstWireRead atomic.Bool
+	var localNetErr atomic.Bool
 
 	if turnAddr == "" {
 		return false, &SessionError{
@@ -403,6 +404,9 @@ func RunSession(
 		for {
 			n, _, readErr := relay.ReadFrom(buf)
 			if readErr != nil {
+				if isLocalNetworkError(readErr) {
+					localNetErr.Store(true)
+				}
 				return
 			}
 			if firstWireRead.CompareAndSwap(false, true) {
@@ -450,6 +454,9 @@ func RunSession(
 			}
 			written, writeErr := relay.WriteTo(out, peer)
 			if writeErr != nil {
+				if isLocalNetworkError(writeErr) {
+					localNetErr.Store(true)
+				}
 				log.Printf("[СЕССИЯ #%d] TURN relay WriteTo %s: %v", sessionID, peer, writeErr)
 				return
 			}
@@ -472,8 +479,12 @@ func RunSession(
 	select {
 	case handshakeSem <- struct{}{}:
 	case <-sessCtx.Done():
+		errType := SessionErrorFatal
+		if localNetErr.Load() {
+			errType = SessionErrorNetworkDown
+		}
 		return false, &SessionError{
-			Type:    SessionErrorFatal,
+			Type:    errType,
 			Address: turnAddr,
 			Err:     sessCtx.Err(),
 		}
@@ -505,7 +516,7 @@ func RunSession(
 	<-handshakeSem
 
 	if err != nil {
-		if isLocalNetworkError(err) {
+		if localNetErr.Load() || isLocalNetworkError(err) {
 			return false, &SessionError{
 				Type:    SessionErrorNetworkDown,
 				Address: turnAddr,

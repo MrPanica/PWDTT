@@ -720,6 +720,8 @@ func classifyLevel(msg string) string {
 	switch {
 	case strings.Contains(low, "истёк срок") || strings.Contains(low, "токены turn успешно обновлены") || strings.Contains(low, "автоматическое обновление"):
 		return "INFO"
+	case strings.Contains(low, "тип=quota") || strings.Contains(low, "тип=network_down") || strings.Contains(low, "квота turn исчерпана"):
+		return "WARN"
 	case strings.Contains(low, "fatal") || strings.Contains(low, "ошибка") || strings.Contains(low, "error"):
 		return "ERROR"
 	case strings.Contains(low, "warn") || strings.Contains(low, "не удалось") || strings.Contains(low, "retry") ||
