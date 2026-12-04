@@ -154,6 +154,10 @@ export function SetTurnTCP(arg1) {
   return window['go']['backend']['App']['SetTurnTCP'](arg1);
 }
 
+export function SetVKAutoAPI(arg1) {
+  return window['go']['backend']['App']['SetVKAutoAPI'](arg1);
+}
+
 export function SetVKClientID(arg1) {
   return window['go']['backend']['App']['SetVKClientID'](arg1);
 }

@@ -36,6 +36,7 @@ import {
   SetDirectRuSuffix,
   GetDefaultDirectDomains,
   SetVKClientID,
+  SetVKAutoAPI,
 } from '../../wailsjs/go/backend/App';
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { logStore } from '../lib/stores/logStore';
@@ -94,9 +95,11 @@ export default function Settings() {
             directDomains: s.directDomains ?? prev.directDomains,
             directRuSuffix: s.directRuSuffix ?? prev.directRuSuffix,
             vkToken: s.vkToken ?? prev.vkToken,
+            vkCookie: s.vkCookie ?? prev.vkCookie,
             vkUserId: s.vkUserId ?? prev.vkUserId,
             vkUserName: s.vkUserName ?? prev.vkUserName,
             vkClientId: s.vkClientId ?? prev.vkClientId,
+            vkAutoApi: s.vkAutoApi ?? prev.vkAutoApi,
             mtu: s.mtu ?? prev.mtu,
             workersPerHash: s.workersPerHash ?? prev.workersPerHash,
             blacklistTtl: s.blacklistTtl ?? prev.blacklistTtl,
@@ -121,7 +124,12 @@ export default function Settings() {
       if (st) setVkStatus(st);
     }).catch(() => {});
     GetObfsAccepted().then(v => {
-      update('obfsAccepted', v);
+      setSettings(prev => {
+        if (prev.obfsAccepted === v) return prev;
+        const next = { ...prev, obfsAccepted: v };
+        settingsStore.save(next);
+        return next;
+      });
     }).catch(() => {});
     GetVersion().then(setVersion).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -575,7 +583,7 @@ export default function Settings() {
                             <input
                               type="text"
                               className="st-input"
-                              placeholder="Вставьте ссылку из браузера или токен"
+                              placeholder="Вставьте ссылку, токен или cookie (remixsid=...)"
                               value={vkInput}
                               onChange={e => setVkInput(e.target.value)}
                               style={{ flex: 1, marginBottom: 0 }}
@@ -602,6 +610,22 @@ export default function Settings() {
                       </button>
                     </div>
                   )}
+                </div>
+
+                <div className="st-row">
+                  <span>Авто-API звонков (VK Ru / OK) <span className="st-subtext">api.vk.ru → calls.okcdn.ru и авто-хэши</span></span>
+                  <button
+                    type="button"
+                    className={`st-toggle st-toggle--${settings.vkAutoApi ? 'on' : 'off'}`}
+                    aria-label={settings.vkAutoApi ? 'Отключить авто-API звонков' : 'Включить авто-API звонков'}
+                    onClick={() => {
+                      const next = !settings.vkAutoApi;
+                      update('vkAutoApi', next);
+                      SetVKAutoAPI(next);
+                    }}
+                  >
+                    <span className="st-toggle-knob" />
+                  </button>
                 </div>
               </div>
 

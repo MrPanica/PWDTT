@@ -61,6 +61,16 @@ func (a *App) Shutdown(ctx context.Context) {
 // ═══════════════════════════════════════════════════
 
 func (a *App) Connect(params ConnectParams) error {
+	if len(params.Hashes) == 0 {
+		settings := a.store.LoadSettings()
+		if settings.VKAutoAPI && settings.VKToken != "" {
+			hashes, err := a.GenerateVKCalls(4)
+			if err != nil && len(hashes) == 0 {
+				return fmt.Errorf("авто-API VK: %w", err)
+			}
+			params.Hashes = hashes
+		}
+	}
 	return a.bridge.Connect(params)
 }
 
@@ -136,6 +146,21 @@ func (a *App) GetSettings() AppSettings {
 }
 
 func (a *App) SaveSettings(settings AppSettings) error {
+	// Сохраняем VK-сессию и токены с диска: общий SaveSettings с фронтенда
+	// не должен случайно затирать vkCookie/vkToken (вход/выход идут через LoginVK/LogoutVK).
+	existing := a.store.LoadSettings()
+	if existing.VKToken != "" {
+		settings.VKToken = existing.VKToken
+	}
+	if existing.VKCookie != "" {
+		settings.VKCookie = existing.VKCookie
+	}
+	if existing.VKUserID != 0 {
+		settings.VKUserID = existing.VKUserID
+	}
+	if existing.VKUserName != "" {
+		settings.VKUserName = existing.VKUserName
+	}
 	if err := a.store.SaveSettings(settings); err != nil {
 		return err
 	}
@@ -266,25 +291,45 @@ func (a *App) SetVKClientID(id string) error {
 	return a.store.SaveSettings(settings)
 }
 
+func (a *App) SetVKAutoAPI(v bool) error {
+	settings := a.store.LoadSettings()
+	settings.VKAutoAPI = v
+	return a.store.SaveSettings(settings)
+}
+
 // StartInAppVKAuth открывает встроенное окно авторизации VK (app-mode) и возвращает авторизованный профиль.
 func (a *App) StartInAppVKAuth() (*VKProfileInfo, error) {
 	settings := a.store.LoadSettings()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	token, err := InAppVKAuth(ctx, settings.VKClientID, a.store.baseDir)
+	token, cookie, err := InAppVKAuthWithCookies(ctx, settings.VKClientID, a.store.baseDir)
 	if err != nil {
 		return nil, err
 	}
 
-	return a.LoginVK(token)
+	return a.loginVKWithCreds(token, cookie)
 }
 
 func (a *App) LoginVK(tokenOrURL string) (*VKProfileInfo, error) {
+	if cookie := ExtractVKCookie(tokenOrURL); cookie != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		webToken, err := ExchangeVKCookieToWebToken(ctx, cookie)
+		if err != nil {
+			return nil, err
+		}
+		return a.loginVKWithCreds(webToken, cookie)
+	}
+
 	token := ExtractVKToken(tokenOrURL)
 	if token == "" {
-		return nil, fmt.Errorf("токен не найден")
+		return nil, fmt.Errorf("токен или cookie не найдены")
 	}
+	return a.loginVKWithCreds(token, "")
+}
+
+func (a *App) loginVKWithCreds(token string, cookie string) (*VKProfileInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -295,6 +340,7 @@ func (a *App) LoginVK(tokenOrURL string) (*VKProfileInfo, error) {
 
 	settings := a.store.LoadSettings()
 	settings.VKToken = token
+	settings.VKCookie = cookie
 	settings.VKUserID = uid
 	settings.VKUserName = name
 	if err := a.store.SaveSettings(settings); err != nil {
@@ -311,7 +357,7 @@ func (a *App) LoginVK(tokenOrURL string) (*VKProfileInfo, error) {
 
 func (a *App) GetVKStatus() *VKProfileInfo {
 	settings := a.store.LoadSettings()
-	if settings.VKToken == "" {
+	if settings.VKToken == "" && settings.VKCookie == "" {
 		return &VKProfileInfo{Authorized: false}
 	}
 	return &VKProfileInfo{
@@ -325,6 +371,7 @@ func (a *App) GetVKStatus() *VKProfileInfo {
 func (a *App) LogoutVK() error {
 	settings := a.store.LoadSettings()
 	settings.VKToken = ""
+	settings.VKCookie = ""
 	settings.VKUserID = 0
 	settings.VKUserName = ""
 	return a.store.SaveSettings(settings)
@@ -339,12 +386,18 @@ func (a *App) GenerateVKCalls(count int) ([]string, error) {
 		return nil, fmt.Errorf("сначала выполните вход через ВКонтакте")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	var hashes []string
 	for i := 0; i < count; i++ {
-		hash, err := CreateSingleVKCall(ctx, settings.VKToken)
+		var hash string
+		var err error
+		if settings.VKAutoAPI {
+			hash, err = CreateSingleVKCallAutoAPI(ctx, settings.VKToken)
+		} else {
+			hash, err = CreateSingleVKCall(ctx, settings.VKToken)
+		}
 		if err != nil {
 			return hashes, fmt.Errorf("ошибка создания звонка #%d: %w", i+1, err)
 		}

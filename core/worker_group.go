@@ -135,21 +135,23 @@ func WorkerGroup(
 
 	// Первичное получение кредов — с ретраями и паузой при CAPTCHA lockout / отсутствии интернета
 	for attempt := 1; ; attempt++ {
-		if err := fetchCreds(); err == nil {
+		err := fetchCreds()
+		if err == nil {
 			break
-		} else {
-			if attempt < 3 {
-				log.Printf("[ГРУППА #%d] Временный сбой кредов (попытка %d, повтор через 5с): %v", groupID, attempt, err)
-			} else {
-				log.Printf("[ГРУППА #%d] Ошибка кредов (попытка %d): %v", groupID, attempt, err)
-			}
 		}
 		wait := 5 * time.Second
 		if remaining := captchaLockoutRemaining(); remaining > 0 {
 			wait = remaining + time.Second
+		} else if strings.Contains(err.Error(), "session invalid or expired") || strings.Contains(err.Error(), "error_code=5") {
+			wait = 60 * time.Second
 		} else if ctx.Err() == nil && checkInternetConnectivity(ctx) != nil {
 			log.Printf("[ГРУППА #%d] Нет подключения к интернету — ожидание восстановления сети (15с)...", groupID)
 			wait = 15 * time.Second
+		}
+		if attempt < 3 && wait == 5*time.Second {
+			log.Printf("[ГРУППА #%d] Временный сбой кредов (попытка %d, повтор через 5с): %v", groupID, attempt, err)
+		} else {
+			log.Printf("[ГРУППА #%d] Ошибка кредов (попытка %d, повтор через %v): %v", groupID, attempt, wait.Truncate(time.Second), err)
 		}
 		select {
 		case <-time.After(wait):

@@ -80,6 +80,8 @@ export function SetTunnelMode(arg1:string):Promise<void>;
 
 export function SetTurnTCP(arg1:boolean):Promise<void>;
 
+export function SetVKAutoAPI(arg1:boolean):Promise<void>;
+
 export function SetVKClientID(arg1:string):Promise<void>;
 
 export function Shutdown(arg1:context.Context):Promise<void>;

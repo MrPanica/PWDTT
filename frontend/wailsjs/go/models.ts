@@ -16,9 +16,11 @@ export namespace backend {
 	    directDomains?: string[];
 	    directRuSuffix: boolean;
 	    vkToken?: string;
+	    vkCookie?: string;
 	    vkUserId?: number;
 	    vkUserName?: string;
 	    vkClientId?: string;
+	    vkAutoApi?: boolean;
 	    mtu?: number;
 	    workersPerHash?: number;
 	    blacklistTtl?: number;
@@ -47,9 +49,11 @@ export namespace backend {
 	        this.directDomains = source["directDomains"];
 	        this.directRuSuffix = source["directRuSuffix"];
 	        this.vkToken = source["vkToken"];
+	        this.vkCookie = source["vkCookie"];
 	        this.vkUserId = source["vkUserId"];
 	        this.vkUserName = source["vkUserName"];
 	        this.vkClientId = source["vkClientId"];
+	        this.vkAutoApi = source["vkAutoApi"];
 	        this.mtu = source["mtu"];
 	        this.workersPerHash = source["workersPerHash"];
 	        this.blacklistTtl = source["blacklistTtl"];

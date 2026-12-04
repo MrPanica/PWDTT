@@ -26,9 +26,11 @@ export interface AppSettings {
   directDomains?: string[];
   directRuSuffix?: boolean;
   vkToken?: string;
+  vkCookie?: string;
   vkUserId?: number;
   vkUserName?: string;
   vkClientId?: string;
+  vkAutoApi?: boolean;
   mtu?: number;
   workersPerHash?: number;
   blacklistTtl?: number;
