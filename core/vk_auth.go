@@ -113,7 +113,7 @@ func fatalCallError(resp map[string]interface{}) *CallUnavailableError {
 
 	code := vkErrorCode(errObj["error_code"])
 	switch {
-	case code == 951, code == 954:
+	case code == 951, code == 954, code == 960:
 
 	case code >= 9000 && code <= 9999:
 
@@ -408,6 +408,37 @@ func shouldRetryVKCallsOutdatedToken(err error) bool {
 }
 
 func fetchVkCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+	if getVKAuthMode() == "vkworkspace" {
+		return getVKCredsViaVKWorkspace(ctx, streamID)
+	}
+	if vkToken, vkCookie := getVKAuthCreds(); vkToken != "" || vkCookie != "" {
+		const maxAuthedAttempts = 2
+		var lastAuthedErr error
+		for attempt := 1; attempt <= maxAuthedAttempts; attempt++ {
+			user, pass, addrs, err := getVKCredsAuthed(ctx, link, streamID, vkToken, vkCookie)
+			if err == nil {
+				log.Printf("[STREAM %d] [VK Auth] Success via authenticated VK account (attempt %d/%d)", streamID, attempt, maxAuthedAttempts)
+				return user, pass, addrs, nil
+			}
+			lastAuthedErr = err
+			if errors.Is(err, ErrVKAuthSessionInvalid) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				break
+			}
+			if callErr, ok := asCallUnavailableError(err); ok {
+				return "", "", nil, callErr
+			}
+			log.Printf("[STREAM %d] [VK Auth] Authenticated attempt %d/%d failed: %v", streamID, attempt, maxAuthedAttempts, err)
+			if attempt < maxAuthedAttempts {
+				select {
+				case <-ctx.Done():
+					return "", "", nil, ctx.Err()
+				case <-time.After(500 * time.Millisecond):
+				}
+			}
+		}
+		return "", "", nil, fmt.Errorf("vk account auth failed: %w", lastAuthedErr)
+	}
+
 	if remaining := captchaLockoutRemaining(); remaining > 0 {
 		log.Printf("[STREAM %d] [VK Auth] Глобальный лок CAPTCHA: ждём %v", streamID, remaining.Truncate(time.Second))
 		select {

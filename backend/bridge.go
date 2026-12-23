@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,13 +53,20 @@ func (b *Bridge) Connect(params ConnectParams) error {
 		b.mu.Unlock()
 	}
 
+	settings := b.store.LoadSettings()
+	authMode := strings.TrimSpace(params.VKAuthMode)
+	if authMode == "" {
+		authMode = strings.TrimSpace(settings.VKAuthMode)
+	}
+	if authMode == "" {
+		authMode = "vkcalls"
+	}
+
 	hashes := params.Hashes
-	if len(hashes) == 0 {
+	if len(hashes) == 0 && authMode != "vkworkspace" {
 		resetRunning()
 		return fmt.Errorf("нет хешей VK")
 	}
-
-	settings := b.store.LoadSettings()
 
 	workers := params.Workers
 	if workers <= 0 {
@@ -66,7 +74,11 @@ func (b *Bridge) Connect(params ConnectParams) error {
 		if wph <= 0 {
 			wph = 9
 		}
-		workers = len(hashes) * wph
+		hashCount := len(hashes)
+		if hashCount == 0 {
+			hashCount = 2
+		}
+		workers = hashCount * wph
 	}
 
 	deviceID := params.DeviceID
@@ -89,6 +101,9 @@ func (b *Bridge) Connect(params ConnectParams) error {
 		BlacklistTTL:         settings.BlacklistTTL,
 		KeepaliveInterval:    settings.KeepaliveInterval,
 		HandshakeConcurrency: settings.HandshakeConcurrency,
+		VKToken:              settings.VKToken,
+		VKCookie:             settings.VKCookie,
+		VKAuthMode:           authMode,
 	}
 
 	c := core.New(cfg)
@@ -256,7 +271,11 @@ func (b *Bridge) forwardEvents(events <-chan core.Event, sessID uint64) {
 
 	// Авто-переподключение при неожиданном разрыве связи
 	settings := b.store.LoadSettings()
-	if settings.AutoReconnect && !userDisc && len(lastParams.Hashes) > 0 {
+	authMode := lastParams.VKAuthMode
+	if authMode == "" {
+		authMode = settings.VKAuthMode
+	}
+	if settings.AutoReconnect && !userDisc && (len(lastParams.Hashes) > 0 || authMode == "vkworkspace") {
 		b.onEvent("log", "WARN", "[AutoReconnect] Связь разорвана. Повторное подключение через 3 секунды...")
 		b.onEvent("state_changed", "connecting")
 		go func() {

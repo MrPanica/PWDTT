@@ -324,16 +324,19 @@ export default function Connect() {
     if (connectingRef.current) return; // guard от двойного клика
     connectingRef.current = true;
     const hashes = (cur.hashes ?? []).filter(h => h.trim());
-    if (hashes.length === 0) {
-      toastStore.show('Добавьте хеши в профиле сервера');
+    const appSettings = settingsStore.get();
+    const isWorkspace = appSettings.vkAuthMode === 'vkworkspace';
+    if (hashes.length === 0 && !isWorkspace) {
+      toastStore.show('Добавьте хеши в профиле сервера или включите VK Workspace');
       connectingRef.current = false;
       return;
     }
     tunnelStore.set('connecting');
     logStore.clear();
     try {
-      const wph = settingsStore.get().workersPerHash || 9;
-      const workers = cur.power || Math.max(wph, hashes.length * wph);
+      const wph = appSettings.workersPerHash || 9;
+      const hashCount = isWorkspace ? Math.max(2, hashes.length) : hashes.length;
+      const workers = cur.power || Math.max(wph, hashCount * wph);
       await WailsConnect({
         peerAddr: cur.host,
         password: cur.password,
@@ -341,8 +344,9 @@ export default function Connect() {
         deviceId: cur.deviceId,
         workers,
         captchaMode: 'auto',
-        obfsMode: settingsStore.get().obfsMode || 'audio',
-        turnTcp: settingsStore.get().turnTcp || false,
+        obfsMode: appSettings.obfsMode || 'audio',
+        turnTcp: appSettings.turnTcp || false,
+        vkAuthMode: appSettings.vkAuthMode || 'vkcalls',
       });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);

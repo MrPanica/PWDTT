@@ -11,6 +11,7 @@ type ConnectParams struct {
 	ObfsMode    string   `json:"obfsMode,omitempty"`    // audio/video
 	Fingerprint string   `json:"fingerprint,omitempty"` // chrome/android/ios/safari/firefox
 	TurnTCP     bool     `json:"turnTcp,omitempty"`     // использовать TCP транспорт
+	VKAuthMode  string   `json:"vkAuthMode,omitempty"`  // vkcalls / vkworkspace / legacy
 }
 
 // ProfileData — данные сервера, хранятся в ~/.config/pwdtt/servers/<name>.json.
@@ -48,6 +49,7 @@ type AppSettings struct {
 	VKUserName     string   `json:"vkUserName,omitempty"`     // имя пользователя VK
 	VKClientID     string   `json:"vkClientId,omitempty"`     // ID приложения VK (по умолчанию 7799655 — VK Звонки)
 	VKAutoAPI      bool     `json:"vkAutoApi,omitempty"`      // создание звонков через api.vk.ru -> calls.okcdn.ru и автогенерация при пустых хэшах
+	VKAuthMode     string   `json:"vkAuthMode,omitempty"`     // режим авторизации VK: vkcalls / vkworkspace / legacy
 	MTU                  int      `json:"mtu,omitempty"`                  // MTU туннеля (по умолчанию 1280)
 	WorkersPerHash       int      `json:"workersPerHash,omitempty"`       // воркеров на один хэш (по умолчанию 9)
 	BlacklistTTL         int      `json:"blacklistTtl,omitempty"`         // длительность бана сбойного узла в сек (по умолчанию 60)

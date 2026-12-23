@@ -11,7 +11,7 @@ import (
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const Version = "1.7.1"
+const Version = "1.8.0"
 
 // App — главный объект приложения.
 // Wails привязывает его методы к frontend через Bind().
@@ -61,8 +61,12 @@ func (a *App) Shutdown(ctx context.Context) {
 // ═══════════════════════════════════════════════════
 
 func (a *App) Connect(params ConnectParams) error {
-	if len(params.Hashes) == 0 {
-		settings := a.store.LoadSettings()
+	settings := a.store.LoadSettings()
+	authMode := strings.TrimSpace(params.VKAuthMode)
+	if authMode == "" {
+		authMode = settings.VKAuthMode
+	}
+	if len(params.Hashes) == 0 && authMode != "vkworkspace" {
 		if settings.VKAutoAPI && settings.VKToken != "" {
 			hashes, err := a.GenerateVKCalls(4)
 			if err != nil && len(hashes) == 0 {

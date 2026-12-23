@@ -31,6 +31,7 @@ export interface AppSettings {
   vkUserName?: string;
   vkClientId?: string;
   vkAutoApi?: boolean;
+  vkAuthMode?: 'vkcalls' | 'vkworkspace' | 'legacy';
   mtu?: number;
   workersPerHash?: number;
   blacklistTtl?: number;
@@ -93,14 +94,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   directRuSuffix: true,
   directDomains: [
     'yandex.ru', '*.yandex.ru', 'ya.ru',
-    'vk.com', '*.vk.com', 'vk.ru', '*.vk.ru',
-    'mail.ru', '*.mail.ru', 'ok.ru', '*.ok.ru',
+    'yandex.com', '*.yandex.com', 'yandex.net', '*.yandex.net', 'yastatic.net', '*.yastatic.net',
+    'vk.com', '*.vk.com', 'vk.ru', '*.vk.ru', 'vk.cc', '*.vk.cc',
+    'userapi.com', '*.userapi.com', 'vk-cdn.net', '*.vk-cdn.net', 'vkuservideo.net', 'vkuseraudio.net',
+    'mail.ru', '*.mail.ru', 'ok.ru', '*.ok.ru', 'mycdn.me', '*.mycdn.me', 'vmailru.net', '*.vmailru.net',
     'gosuslugi.ru', '*.gosuslugi.ru',
-    'sberbank.ru', 'sber.ru', 'tbank.ru', 'tinkoff.ru', 'alfabank.ru', 'vtb.ru',
-    'ozon.ru', '*.ozon.ru', 'wildberries.ru', '*.wildberries.ru', 'avito.ru',
-    'rutube.ru', '*.rutube.ru', 'kinopoisk.ru', '2gis.ru', 'hh.ru', 'selectel.ru'
+    'sberbank.ru', 'sberbank.com', 'sber.ru', 'tbank.ru', 'tinkoff.ru', 'tinkoff.com', 'alfabank.ru', 'vtb.ru',
+    'ozon.ru', '*.ozon.ru', 'ozone.ru', '*.ozone.ru', 'ozonusercontent.com',
+    'wildberries.ru', '*.wildberries.ru', 'wb.ru', '*.wb.ru', 'wbstatic.net', 'avito.ru', 'avito.st',
+    'rutube.ru', '*.rutube.ru', 'rutube.tv', 'kinopoisk.ru', '2gis.ru', '2gis.com', 'hh.ru', 'hh.kz', 'selectel.ru', 'selectel.org',
+    'kaspersky.com', '*.kaspersky.com', 'drweb.com', 'habr.com', 'pikabu.org', 'gismeteo.com', 'litres.com', 'ivi.tv', 'timeweb.com', 'stepik.org'
   ],
   vkClientId: '7799655',
+  vkAuthMode: 'vkcalls',
   mtu: 1280,
   workersPerHash: 9,
   blacklistTtl: 60,

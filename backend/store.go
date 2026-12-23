@@ -42,12 +42,17 @@ func NewStore() *Store {
 
 var defaultDirectDomains = []string{
 	"yandex.ru", "*.yandex.ru", "ya.ru",
-	"vk.com", "*.vk.com", "vk.ru", "*.vk.ru",
-	"mail.ru", "*.mail.ru", "ok.ru", "*.ok.ru",
+	"yandex.com", "*.yandex.com", "yandex.net", "*.yandex.net", "yastatic.net", "*.yastatic.net",
+	"vk.com", "*.vk.com", "vk.ru", "*.vk.ru", "vk.cc", "*.vk.cc",
+	"userapi.com", "*.userapi.com", "vk-cdn.net", "*.vk-cdn.net", "vkuservideo.net", "vkuseraudio.net",
+	"mail.ru", "*.mail.ru", "ok.ru", "*.ok.ru", "mycdn.me", "*.mycdn.me", "vmailru.net", "*.vmailru.net",
 	"gosuslugi.ru", "*.gosuslugi.ru",
-	"sberbank.ru", "sber.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru", "vtb.ru",
-	"ozon.ru", "*.ozon.ru", "ozone.ru", "*.ozone.ru", "wildberries.ru", "*.wildberries.ru", "wb.ru", "*.wb.ru", "avito.ru",
-	"rutube.ru", "*.rutube.ru", "kinopoisk.ru", "2gis.ru", "hh.ru", "selectel.ru",
+	"sberbank.ru", "sberbank.com", "sber.ru", "tbank.ru", "tinkoff.ru", "tinkoff.com", "alfabank.ru", "vtb.ru",
+	"ozon.ru", "*.ozon.ru", "ozone.ru", "*.ozone.ru", "ozonusercontent.com",
+	"wildberries.ru", "*.wildberries.ru", "wb.ru", "*.wb.ru", "wbstatic.net",
+	"avito.ru", "avito.st",
+	"rutube.ru", "*.rutube.ru", "rutube.tv", "kinopoisk.ru", "2gis.ru", "2gis.com", "hh.ru", "hh.kz", "selectel.ru", "selectel.org",
+	"kaspersky.com", "*.kaspersky.com", "drweb.com", "habr.com", "pikabu.org", "gismeteo.com", "litres.com", "ivi.tv", "timeweb.com", "stepik.org",
 }
 
 // LoadSettings загружает настройки из config.json.
@@ -68,8 +73,9 @@ func (s *Store) LoadSettings() AppSettings {
 		RoutingMode:    "rule",
 		DirectRuSuffix: true,
 		DirectDomains:  defaultDirectDomains,
-		VKClientID:           "7799655",
-		MTU:                  1280,
+		VKClientID:     "7799655",
+		VKAuthMode:     "vkcalls",
+		MTU:            1280,
 		WorkersPerHash:       9,
 		BlacklistTTL:         60,
 		KeepaliveInterval:    15,
@@ -105,6 +111,9 @@ func (s *Store) LoadSettings() AppSettings {
 	}
 	if settings.VKClientID == "" {
 		settings.VKClientID = "7799655"
+	}
+	if settings.VKAuthMode == "" {
+		settings.VKAuthMode = "vkcalls"
 	}
 	if settings.MTU <= 0 {
 		settings.MTU = 1280

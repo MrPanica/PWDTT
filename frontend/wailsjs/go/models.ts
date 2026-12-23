@@ -21,6 +21,7 @@ export namespace backend {
 	    vkUserName?: string;
 	    vkClientId?: string;
 	    vkAutoApi?: boolean;
+	    vkAuthMode?: string;
 	    mtu?: number;
 	    workersPerHash?: number;
 	    blacklistTtl?: number;
@@ -54,6 +55,7 @@ export namespace backend {
 	        this.vkUserName = source["vkUserName"];
 	        this.vkClientId = source["vkClientId"];
 	        this.vkAutoApi = source["vkAutoApi"];
+	        this.vkAuthMode = source["vkAuthMode"];
 	        this.mtu = source["mtu"];
 	        this.workersPerHash = source["workersPerHash"];
 	        this.blacklistTtl = source["blacklistTtl"];
@@ -72,6 +74,7 @@ export namespace backend {
 	    obfsMode?: string;
 	    fingerprint?: string;
 	    turnTcp?: boolean;
+	    vkAuthMode?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConnectParams(source);
@@ -88,6 +91,7 @@ export namespace backend {
 	        this.obfsMode = source["obfsMode"];
 	        this.fingerprint = source["fingerprint"];
 	        this.turnTcp = source["turnTcp"];
+	        this.vkAuthMode = source["vkAuthMode"];
 	    }
 	}
 	export class ConnectionInfo {

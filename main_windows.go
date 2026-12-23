@@ -5,7 +5,11 @@ package main
 import (
 	"context"
 	"embed"
+	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -120,7 +124,23 @@ func stopTray() {
 	}
 }
 
+func prepareWebviewUserDataDir() string {
+	base := filepath.Join(os.Getenv("LOCALAPPDATA"), "pwdtt")
+	if entries, err := os.ReadDir(base); err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() && strings.HasPrefix(entry.Name(), "webview2") {
+				_ = os.RemoveAll(filepath.Join(base, entry.Name()))
+			}
+		}
+	}
+	dir := filepath.Join(base, fmt.Sprintf("webview2_%d", os.Getpid()))
+	_ = os.MkdirAll(dir, 0700)
+	return dir
+}
+
 func main() {
+	webviewDir := prepareWebviewUserDataDir()
+	defer func() { _ = os.RemoveAll(webviewDir) }()
 	backend.InitWintun(wintunDLL)
 	app := backend.NewApp()
 	secondInstanceLaunch := make(chan struct{}, 1)
@@ -163,6 +183,8 @@ func main() {
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
+			WebviewGpuIsDisabled: true,
+			WebviewUserDataPath:  webviewDir,
 		},
 	})
 	if err != nil {

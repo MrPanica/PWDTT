@@ -70,6 +70,9 @@ type Config struct {
 	BlacklistTTL         int      // длительность бана TURN в секундах (default 15)
 	KeepaliveInterval    int      // интервал keepalive в секундах (default 15)
 	HandshakeConcurrency int      // одновременных рукопожатий DTLS (default 6)
+	VKToken              string   // сохранённый OAuth access_token пользователя VK
+	VKCookie             string   // сохранённые cookie веб-сессии VK (remixsid=...)
+	VKAuthMode           string   // vkcalls | vkworkspace | legacy
 }
 
 // ═══════════════════════════════════════════════════
@@ -84,6 +87,8 @@ type Core struct {
 	CaptchaResultChan chan string
 	captchaMode       atomic.Value
 	vkAuthMode        atomic.Value
+	vkToken           atomic.Value
+	vkCookie          atomic.Value
 	events            chan Event
 	allocateGate *allocationGate
 	startOnce    sync.Once // guard от двойного Start()
@@ -156,7 +161,9 @@ func New(cfg Config) *Core {
 		allocateGate:      newAllocationGate(allocateGateInterval),
 	}
 	c.captchaMode.Store(normalizeCaptchaMode(cfg.CaptchaMode))
-	c.vkAuthMode.Store(normalizeVKAuthMode("vkcalls"))
+	c.vkAuthMode.Store(normalizeVKAuthMode(cfg.VKAuthMode))
+	c.vkToken.Store(strings.TrimSpace(cfg.VKToken))
+	c.vkCookie.Store(strings.TrimSpace(cfg.VKCookie))
 	return c
 }
 
@@ -217,7 +224,7 @@ func (c *Core) start() error {
 		cancel()
 		return fmt.Errorf("PeerAddr is required")
 	}
-	if len(c.cfg.Hashes) == 0 {
+	if len(c.cfg.Hashes) == 0 && c.getVKAuthMode() != "vkworkspace" {
 		cancel()
 		return fmt.Errorf("Hashes are required")
 	}
@@ -623,6 +630,8 @@ func normalizeVKAuthMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "legacy":
 		return "legacy"
+	case "vkworkspace", "vk_workspace", "workspace", "teams":
+		return "vkworkspace"
 	default:
 		return "vkcalls"
 	}
@@ -671,6 +680,20 @@ func getVKAuthMode() string {
 		return ac.getVKAuthMode()
 	}
 	return "vkcalls"
+}
+
+// getVKAuthCreds возвращает сохранённые (vkToken, vkCookie) из активного ядра.
+func (c *Core) getVKAuthCreds() (string, string) {
+	tok, _ := c.vkToken.Load().(string)
+	cook, _ := c.vkCookie.Load().(string)
+	return tok, cook
+}
+
+func getVKAuthCreds() (string, string) {
+	if ac := getActiveCore(); ac != nil {
+		return ac.getVKAuthCreds()
+	}
+	return "", ""
 }
 
 // CaptchaResultChan — глобальный канал для совместимости с vk_auth.go.

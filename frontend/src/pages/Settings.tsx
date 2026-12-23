@@ -100,6 +100,7 @@ export default function Settings() {
             vkUserName: s.vkUserName ?? prev.vkUserName,
             vkClientId: s.vkClientId ?? prev.vkClientId,
             vkAutoApi: s.vkAutoApi ?? prev.vkAutoApi,
+            vkAuthMode: (s.vkAuthMode as AppSettings['vkAuthMode']) ?? prev.vkAuthMode ?? 'vkcalls',
             mtu: s.mtu ?? prev.mtu,
             workersPerHash: s.workersPerHash ?? prev.workersPerHash,
             blacklistTtl: s.blacklistTtl ?? prev.blacklistTtl,
@@ -475,6 +476,35 @@ export default function Settings() {
               {/* СЕКЦИЯ 3: ВКОНТАКТЕ */}
               <div className="settings-section-title">ВКонтакте</div>
               <div className="settings-group">
+                <div className="st-row">
+                  <span>
+                    Режим получения TURN{' '}
+                    <span className="st-subtext">
+                      {settings.vkAuthMode === 'vkworkspace'
+                        ? 'гость VK Workspace — без аккаунта VK и без хешей'
+                        : 'ссылки / хеши звонков VK'}
+                    </span>
+                  </span>
+                  <div className="st-segment">
+                    <button
+                      type="button"
+                      className={`st-seg-btn${settings.vkAuthMode !== 'vkworkspace' ? ' st-seg-btn--active' : ''}`}
+                      onClick={() => update('vkAuthMode', 'vkcalls')}
+                      title="Классический режим через ссылки/хеши звонков ВКонтакте"
+                    >
+                      VK Звонки
+                    </button>
+                    <button
+                      type="button"
+                      className={`st-seg-btn${settings.vkAuthMode === 'vkworkspace' ? ' st-seg-btn--active' : ''}`}
+                      onClick={() => update('vkAuthMode', 'vkworkspace')}
+                      title="Гостевой режим VK Workspace / MyTeam — работает без хешей и без аккаунта VK"
+                    >
+                      VK Workspace ✨
+                    </button>
+                  </div>
+                </div>
+
                 <div className="st-col">
                   <div className="st-col-header">
                     <span>Авторизация ВКонтакте <span className="st-subtext">для звонков</span></span>

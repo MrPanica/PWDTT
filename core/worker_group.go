@@ -107,7 +107,10 @@ func WorkerGroup(
 		}
 	}
 
-	hash := tp.Hashes[hashIndex%len(tp.Hashes)]
+	hash := "vk_teams"
+	if len(tp.Hashes) > 0 {
+		hash = tp.Hashes[hashIndex%len(tp.Hashes)]
+	}
 	shortHash := hash
 	if len(shortHash) > 8 {
 		shortHash = shortHash[:8]
